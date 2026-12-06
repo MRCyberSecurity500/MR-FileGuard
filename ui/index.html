@@ -1,0 +1,1679 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MR FileGuard — درع حماية وتشفير الملفات</title>
+  <style>
+    :root {
+      --bg-base: #070b12;
+      --bg-panel: #0d1422;
+      --bg-card: #111a2c;
+      --bg-card-hover: #152138;
+      --border-hud: rgba(56, 189, 248, 0.18);
+      --border-gold: rgba(245, 158, 11, 0.38);
+      --cyan: #38bdf8;
+      --cyan-dim: rgba(56, 189, 248, 0.12);
+      --gold: #f59e0b;
+      --gold-soft: #fbbf24;
+      --gold-dim: rgba(245, 158, 11, 0.12);
+      --emerald: #10b981;
+      --emerald-dim: rgba(16, 185, 129, 0.14);
+      --danger: #f43f5e;
+      --danger-dim: rgba(244, 63, 94, 0.14);
+      --text-main: #e2e8f0;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --radius: 14px;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Segoe UI", "Tahoma", system-ui, sans-serif;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.08), transparent 36%),
+        radial-gradient(circle at 88% 15%, rgba(245, 158, 11, 0.08), transparent 34%),
+        linear-gradient(180deg, #070b12 0%, #090f1a 100%);
+      color: var(--text-main);
+      min-height: 100vh;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(56, 189, 248, 0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, 0.025) 1px, transparent 1px);
+      background-size: 32px 32px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      background: rgba(11, 17, 29, 0.94);
+      border-left: 1px solid var(--border-hud);
+      padding: 22px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      backdrop-filter: blur(12px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 10px 18px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+      margin-bottom: 18px;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(245, 158, 11, 0.2));
+      border: 1px solid var(--border-gold);
+      display: grid;
+      place-items: center;
+      color: var(--cyan);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.18);
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-size: 1.08rem;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      color: #f8fafc;
+    }
+
+    .brand p {
+      font-size: 0.72rem;
+      color: var(--gold-soft);
+      margin-top: 2px;
+    }
+
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .nav-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 12px 14px;
+      border-radius: 11px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      text-align: right;
+    }
+
+    .nav-btn:hover {
+      background: rgba(56, 189, 248, 0.07);
+      color: var(--text-main);
+      border-color: rgba(56, 189, 248, 0.14);
+    }
+
+    .nav-btn.active {
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.16), rgba(245, 158, 11, 0.08));
+      color: #f8fafc;
+      border-color: var(--border-hud);
+      box-shadow: inset 3px 0 0 var(--gold);
+    }
+
+    .nav-badge {
+      margin-right: auto;
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.12);
+      color: var(--text-main);
+      font-family: Consolas, monospace;
+    }
+
+    .sidebar-footer {
+      border-top: 1px solid rgba(148, 163, 184, 0.1);
+      padding-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-hud);
+      font-size: 0.84rem;
+    }
+
+    .status-dot-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald);
+    }
+
+    .dot.paused {
+      background: var(--gold);
+      box-shadow: 0 0 10px var(--gold);
+    }
+
+    .main {
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      max-width: 1200px;
+      width: 100%;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px 20px;
+      background: rgba(13, 20, 34, 0.85);
+      border: 1px solid var(--border-hud);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    .topbar-title h2 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .topbar-title span {
+      display: block;
+      margin-top: 3px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .tab-panel {
+      display: none;
+      flex-direction: column;
+      gap: 18px;
+      animation: fadeIn 0.2s ease;
+    }
+
+    .tab-panel.active {
+      display: flex;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 18px;
+    }
+
+    .hud-card {
+      position: relative;
+      background: var(--bg-card);
+      border: 1px solid var(--border-hud);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .hud-card.gold-accent {
+      border-color: var(--border-gold);
+    }
+
+    .hud-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .hud-card-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-desc {
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+      margin-bottom: 16px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(14, 165, 233, 0.28);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .btn-gold {
+      background: linear-gradient(135deg, #d97706, #f59e0b);
+      color: #090d16;
+      font-weight: 700;
+      box-shadow: 0 4px 16px rgba(245, 158, 11, 0.24);
+    }
+
+    .btn-gold:hover:not(:disabled) {
+      filter: brightness(1.07);
+      transform: translateY(-1px);
+    }
+
+    .btn-emerald {
+      background: var(--emerald-dim);
+      color: #34d399;
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .btn-emerald:hover:not(:disabled) {
+      background: rgba(16, 185, 129, 0.22);
+    }
+
+    .btn-ghost {
+      background: rgba(148, 163, 184, 0.08);
+      color: var(--text-main);
+      border-color: rgba(148, 163, 184, 0.2);
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background: rgba(56, 189, 248, 0.12);
+      border-color: var(--border-hud);
+    }
+
+    .btn-danger {
+      background: var(--danger-dim);
+      color: #fb7185;
+      border-color: rgba(244, 63, 94, 0.3);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: rgba(244, 63, 94, 0.22);
+    }
+
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 0.8rem;
+      border-radius: 8px;
+    }
+
+    .path-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #090e18;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+
+    .path-text {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 0.84rem;
+      color: var(--cyan);
+      direction: ltr;
+      text-align: left;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      user-select: text;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-top: 12px;
+    }
+
+    .range-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex: 1;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--gold);
+      cursor: pointer;
+    }
+
+    input[type="number"],
+    input[type="text"] {
+      background: #090e18;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      color: var(--text-main);
+      border-radius: 9px;
+      padding: 8px 12px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input[type="number"]:focus,
+    input[type="text"]:focus {
+      border-color: var(--cyan);
+    }
+
+    .num-input {
+      width: 82px;
+      text-align: center;
+      font-family: Consolas, monospace !important;
+    }
+
+    /* Toggle Switch */
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #090e18;
+      border: 1px solid rgba(56, 189, 248, 0.18);
+    }
+
+    .switch-label {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .switch-label strong {
+      font-size: 0.88rem;
+      color: #f8fafc;
+    }
+
+    .switch-label span {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 48px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #1e293b;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      transition: 0.2s;
+      border-radius: 999px;
+    }
+
+    .slider::before {
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background-color: #cbd5e1;
+      transition: 0.2s;
+      border-radius: 50%;
+    }
+
+    .switch input:checked + .slider {
+      background: linear-gradient(135deg, #0284c7, #10b981);
+      border-color: rgba(56, 189, 248, 0.5);
+    }
+
+    .switch input:checked + .slider::before {
+      transform: translateX(22px);
+      background-color: #fff;
+    }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 14px;
+    }
+
+    .stat-box {
+      background: rgba(13, 20, 34, 0.9);
+      border: 1px solid var(--border-hud);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .stat-label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .stat-value {
+      margin-top: 6px;
+      font-size: 1.35rem;
+      font-weight: 700;
+      font-family: Consolas, monospace;
+      color: #f8fafc;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .search-box {
+      flex: 1;
+      min-width: 220px;
+      max-width: 380px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border-radius: var(--radius);
+      border: 1px solid var(--border-hud);
+      background: var(--bg-card);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    th {
+      text-align: right;
+      padding: 13px 14px;
+      background: rgba(9, 14, 24, 0.9);
+      color: var(--text-muted);
+      font-weight: 600;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 13px 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+      vertical-align: middle;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr:hover td {
+      background: rgba(56, 189, 248, 0.04);
+    }
+
+    .mono {
+      font-family: Consolas, "Courier New", monospace;
+      direction: ltr;
+      text-align: left;
+      unicode-bidi: plaintext;
+    }
+
+    .file-name-cell {
+      font-weight: 700;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+
+    .tag-ok {
+      background: var(--emerald-dim);
+      color: #34d399;
+    }
+
+    .tag-warn {
+      background: var(--gold-dim);
+      color: var(--gold-soft);
+    }
+
+    .tag-cyan {
+      background: var(--cyan-dim);
+      color: var(--cyan);
+    }
+
+    .tag-missing {
+      background: var(--danger-dim);
+      color: #fb7185;
+    }
+
+    .actions-cell {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .empty-state {
+      padding: 42px 20px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    /* Developer & Contact Cards */
+    .dev-hero {
+      background: linear-gradient(135deg, rgba(17, 26, 44, 0.96), rgba(13, 20, 34, 0.98));
+      border: 1px solid var(--border-gold);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      box-shadow: 0 12px 34px rgba(245, 158, 11, 0.1);
+    }
+
+    .dev-info {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .dev-avatar {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(56, 189, 248, 0.2));
+      border: 1px solid var(--border-gold);
+      display: grid;
+      place-items: center;
+      font-size: 1.5rem;
+      color: var(--gold-soft);
+      flex-shrink: 0;
+    }
+
+    .contact-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-hud);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      transition: border-color 0.18s ease, transform 0.18s ease;
+    }
+
+    .contact-card:hover {
+      border-color: var(--border-gold);
+      transform: translateY(-2px);
+    }
+
+    .contact-value {
+      font-family: Consolas, monospace;
+      font-size: 0.85rem;
+      color: var(--cyan);
+      background: #090e18;
+      padding: 9px 12px;
+      border-radius: 9px;
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      direction: ltr;
+      text-align: left;
+      word-break: break-all;
+      user-select: text;
+    }
+
+    .contact-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Toast & Modals */
+    .toast-container {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 999;
+    }
+
+    .toast {
+      padding: 11px 16px;
+      border-radius: 10px;
+      background: #10192b;
+      border: 1px solid var(--border-hud);
+      color: #f8fafc;
+      font-size: 0.86rem;
+      box-shadow: var(--shadow);
+      animation: fadeIn 0.2s ease;
+    }
+
+    .toast.success { border-color: rgba(16, 185, 129, 0.55); }
+    .toast.error { border-color: rgba(244, 63, 94, 0.6); color: #fecdd3; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 6, 12, 0.76);
+      backdrop-filter: blur(5px);
+      display: none;
+      place-items: center;
+      z-index: 1000;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: grid;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 450px;
+      background: #0f172a;
+      border: 1px solid var(--border-gold);
+      border-radius: var(--radius);
+      padding: 22px;
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.65);
+    }
+
+    .modal h3 {
+      font-size: 1.08rem;
+      margin-bottom: 10px;
+      color: #f8fafc;
+    }
+
+    .modal p {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      line-height: 1.65;
+      margin-bottom: 18px;
+      word-break: break-word;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .close-choice-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .close-choice-btn {
+      width: 100%;
+      justify-content: space-between;
+      padding: 13px 16px;
+      font-size: 0.92rem;
+    }
+
+    @media (max-width: 820px) {
+      .app-shell {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        border-left: none;
+        border-bottom: 1px solid var(--border-hud);
+      }
+      .nav-list {
+        flex-direction: row;
+        flex-wrap: wrap;
+      }
+      .nav-btn {
+        width: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div>
+        <div class="brand">
+          <div class="brand-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <path d="m9 12 2 2 4-4" stroke="#f59e0b"/>
+            </svg>
+          </div>
+          <div>
+            <h1>MR FileGuard</h1>
+            <p>تشفير AES-256-GCM + DPAPI</p>
+          </div>
+        </div>
+
+        <nav class="nav-list">
+          <button class="nav-btn active" data-tab="add">
+            <span>➕</span>
+            <span>إضافة مجلد للمراقبة</span>
+          </button>
+          <button class="nav-btn" data-tab="watched">
+            <span>🛡️</span>
+            <span>المجلدات والملفات المراقبة</span>
+            <span class="nav-badge" id="badge-watched">0</span>
+          </button>
+          <button class="nav-btn" data-tab="archive">
+            <span>🔐</span>
+            <span>النسخ الاحتياطية</span>
+            <span class="nav-badge" id="badge-archive">0</span>
+          </button>
+          <button class="nav-btn" data-tab="contact">
+            <span>📡</span>
+            <span>اتصل بنا</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="status-pill">
+          <div class="status-dot-wrap">
+            <span class="dot" id="sidebar-dot"></span>
+            <span id="sidebar-status-text">نشط (Active)</span>
+          </div>
+          <span class="tag tag-cyan">.mrfg</span>
+        </div>
+        <button class="btn btn-ghost" id="btn-sidebar-toggle" onclick="handleToggleMonitoring()">
+          ⏸ إيقاف مؤقت
+        </button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-title">
+          <h2 id="page-title">إضافة مجلد للمراقبة</h2>
+          <span id="page-subtitle">اختر مجلداً كاملاً لحمايته أو أضف ملفات محددة مع التشفير والتشغيل التلقائي</span>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-emerald" id="btn-top-toggle" onclick="handleToggleMonitoring()">
+            ⏸ إيقاف مؤقت
+          </button>
+          <button class="btn btn-ghost" onclick="handleOpenBackupFolder()">
+            📁 فتح مجلد النسخ
+          </button>
+        </div>
+      </header>
+
+      <!-- TAB 1: Add File & Settings -->
+      <section class="tab-panel active" id="tab-add">
+        <div class="stats-row">
+          <div class="stat-box">
+            <div class="stat-label">حالة المحرك</div>
+            <div class="stat-value" id="stat-status" style="color: var(--emerald);">Active</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">المجلدات المراقبة</div>
+            <div class="stat-value" id="stat-dirs" style="color: var(--cyan);">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">الملفات الفردية</div>
+            <div class="stat-value" id="stat-watched">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">النسخ المشفرة (.mrfg)</div>
+            <div class="stat-value" id="stat-archive">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">الحد الأقصى للنسخ/ملف</div>
+            <div class="stat-value" id="stat-max-backups" style="color: var(--gold-soft);">10</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="hud-card gold-accent">
+            <div class="hud-card-header">
+              <div class="hud-card-title">📁 إضافة مجلد كامل للحماية</div>
+              <span class="tag tag-ok">AES-256-GCM</span>
+            </div>
+            <p class="hud-desc">
+              اختر أي مجلد من جهازك لتتم مراقبة جميع ملفاته ومجلداته الفرعية تلقائياً، وحفظ نسخة مشفرة بامتداد <span class="mono" style="color: var(--gold-soft);">.mrfg</span> محمية بمفتاح Windows DPAPI قبل أي تعديل أو حذف.
+            </p>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <button class="btn btn-gold" style="width: 100%; padding: 13px 18px; font-size: 0.96rem;" onclick="handlePickAndAddFolder()">
+                📂 اختيار مجلد من الجهاز
+              </button>
+              <button class="btn btn-ghost" style="width: 100%;" onclick="handlePickAndAddFile()">
+                📄 أو اختيار ملف محدد فقط
+              </button>
+            </div>
+          </div>
+
+          <div class="hud-card">
+            <div class="hud-card-header">
+              <div class="hud-card-title">⚙️ إعدادات التخزين والنظام</div>
+            </div>
+            <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 6px;">مجلد النسخ الاحتياطي المشفر:</div>
+            <div class="path-box">
+              <span class="path-text" id="display-backup-dir">-</span>
+              <button class="btn btn-primary btn-sm" onclick="handlePickBackupDir()">تغيير المجلد</button>
+            </div>
+
+            <div class="control-row">
+              <span style="font-size: 0.86rem; color: var(--text-main);">الحد الأقصى للنسخ لكل ملف:</span>
+              <div class="range-wrap">
+                <input type="range" id="range-max-backups" min="1" max="100" value="10" oninput="syncMaxBackupsInputs(this.value)" onchange="handleSaveSettings()" />
+                <input type="number" id="input-max-backups" class="num-input" min="1" max="500" value="10" oninput="syncMaxBackupsInputs(this.value)" onchange="handleSaveSettings()" />
+              </div>
+            </div>
+
+            <div class="control-row">
+              <span style="font-size: 0.86rem; color: var(--text-main);">مهلة Debounce (مللي ثانية):</span>
+              <div class="range-wrap">
+                <input type="range" id="range-debounce" min="50" max="2000" step="50" value="300" oninput="syncDebounceInputs(this.value)" onchange="handleSaveSettings()" />
+                <input type="number" id="input-debounce" class="num-input" min="50" max="10000" step="50" value="300" oninput="syncDebounceInputs(this.value)" onchange="handleSaveSettings()" />
+              </div>
+            </div>
+
+            <div class="switch-row">
+              <div class="switch-label">
+                <strong>التشغيل التلقائي عند إقلاع ويندوز (Start with Windows)</strong>
+                <span>يضيف مسار التطبيق في سجل ويندوز لتشغيل الحماية فور تسجيل الدخول</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-autostart" onchange="handleToggleAutoStart(this.checked)" />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: Watched Folders & Files -->
+      <section class="tab-panel" id="tab-watched">
+        <div class="toolbar">
+          <input type="text" id="search-watched" class="search-box" placeholder="🔍 تصفية المجلدات والملفات المراقبة..." oninput="renderWatchedTable()" />
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button class="btn btn-gold" onclick="handlePickAndAddFolder()">📂 إضافة مجلد</button>
+            <button class="btn btn-ghost" onclick="handlePickAndAddFile()">📄 إضافة ملف</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>المجلد</th>
+                <th>المسار الكامل</th>
+                <th>الملفات بداخله</th>
+                <th>النسخ المشفرة</th>
+                <th>الإجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="watched-dirs-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="table-wrap" id="watched-files-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>اسم الملف الفردي</th>
+                <th>المسار الكامل</th>
+                <th>الحجم</th>
+                <th>النسخ المشفرة</th>
+                <th>الإجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="watched-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 3: Backups Archive -->
+      <section class="tab-panel" id="tab-archive">
+        <div class="toolbar">
+          <input type="text" id="search-archive" class="search-box" placeholder="🔍 بحث سريع باسم الملف الأصلي أو الأرشيف (.mrfg)..." oninput="renderArchiveTable()" />
+          <div style="display: flex; gap: 10px;">
+            <button class="btn btn-ghost" onclick="refreshDashboard()">🔄 تحديث</button>
+            <button class="btn btn-primary" onclick="handleOpenArchiveFolder()">📁 فتح مجلد النسخ</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>اسم الملف الأصلي</th>
+                <th>تاريخ ووقت الالتقاط</th>
+                <th>الحجم المشفر</th>
+                <th>الإجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="archive-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 4: Contact Us -->
+      <section class="tab-panel" id="tab-contact">
+        <div class="dev-hero">
+          <div class="dev-info">
+            <div class="dev-avatar">🛡️</div>
+            <div>
+              <div style="font-size: 0.78rem; color: var(--gold-soft); font-weight: 700; margin-bottom: 4px;">المطور — DEVELOPER</div>
+              <h3 style="font-size: 1.18rem; color: #f8fafc;">المهندس مجد رشاد (Eng. Majd Rashad)</h3>
+              <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 4px;">مطور أداة MR FileGuard لحماية الملفات الحساسة وتشفير النسخ الاستباقية.</p>
+            </div>
+          </div>
+          <span class="tag tag-warn" style="padding: 6px 12px; font-size: 0.8rem;">MR Security Tools</span>
+        </div>
+
+        <div class="grid-2">
+          <div class="contact-card">
+            <div>
+              <div class="hud-card-title">📢 قناة التليجرام الأساسية</div>
+              <p class="hud-desc" style="margin: 6px 0 12px;">تابع أحدث الشروحات والأدوات الأمنية والتحديثات.</p>
+              <div class="contact-value">https://t.me/ENGNEER_MR</div>
+            </div>
+            <div class="contact-actions">
+              <button class="btn btn-primary" onclick="handleOpenURL('https://t.me/ENGNEER_MR')">فتح الرابط</button>
+              <button class="btn btn-ghost" onclick="handleCopy('https://t.me/ENGNEER_MR')">نسخ</button>
+            </div>
+          </div>
+
+          <div class="contact-card">
+            <div>
+              <div class="hud-card-title">🎓 مجتمع الكورسات</div>
+              <p class="hud-desc" style="margin: 6px 0 12px;">انضم لمجتمع الدورات والنقاشات التقنية والأمنية.</p>
+              <div class="contact-value">https://t.me/+2gj82Q1YuGliNTRk</div>
+            </div>
+            <div class="contact-actions">
+              <button class="btn btn-primary" onclick="handleOpenURL('https://t.me/+2gj82Q1YuGliNTRk')">فتح الرابط</button>
+              <button class="btn btn-ghost" onclick="handleCopy('https://t.me/+2gj82Q1YuGliNTRk')">نسخ</button>
+            </div>
+          </div>
+
+          <div class="contact-card">
+            <div>
+              <div class="hud-card-title">👤 الحساب الشخصي (تليجرام)</div>
+              <p class="hud-desc" style="margin: 6px 0 12px;">للتواصل المباشر والاستفسارات عبر تليجرام (@h_no_i).</p>
+              <div class="contact-value">@h_no_i — https://t.me/h_no_i</div>
+            </div>
+            <div class="contact-actions">
+              <button class="btn btn-primary" onclick="handleOpenURL('https://t.me/h_no_i')">فتح الرابط</button>
+              <button class="btn btn-ghost" onclick="handleCopy('@h_no_i')">نسخ المعرف</button>
+            </div>
+          </div>
+
+          <div class="contact-card">
+            <div>
+              <div class="hud-card-title">✉️ البريد الإلكتروني</div>
+              <p class="hud-desc" style="margin: 6px 0 12px;">للمراسلات الرسمية والتقارير والاقتراحات.</p>
+              <div class="contact-value">mr.community.sec@gmail.com</div>
+            </div>
+            <div class="contact-actions">
+              <button class="btn btn-gold" onclick="handleOpenURL('mailto:mr.community.sec@gmail.com')">إرسال بريد</button>
+              <button class="btn btn-ghost" onclick="handleCopy('mr.community.sec@gmail.com')">نسخ</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Action Confirmation Modal -->
+  <div class="modal-backdrop" id="confirm-modal">
+    <div class="modal">
+      <h3 id="modal-title">تأكيد العملية</h3>
+      <p id="modal-message"></p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" onclick="closeModal()">إلغاء</button>
+        <button class="btn btn-gold" id="modal-confirm-btn">تأكيد</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Window Close (X) Choice Modal -->
+  <div class="modal-backdrop" id="close-choice-modal">
+    <div class="modal">
+      <h3>إغلاق نافذة MR FileGuard</h3>
+      <p>هل ترغب في إبقاء الحماية والمراقبة نشطة في الخلفية عبر شريط المهام أم إغلاق التطبيق بالكامل؟</p>
+      <div class="close-choice-stack">
+        <button class="btn btn-primary close-choice-btn" onclick="handleMinimizeToTray()">
+          <span>🛡️ العمل في الخلفية (Minimize to Tray)</span>
+          <span style="font-size: 0.76rem; opacity: 0.9;">مستحسن</span>
+        </button>
+        <button class="btn btn-danger close-choice-btn" onclick="handleExitCompletely()">
+          <span>⏻ إغلاق نهائي (Exit Completely)</span>
+          <span style="font-size: 0.76rem; opacity: 0.9;">إيقاف المحرك</span>
+        </button>
+        <button class="btn btn-ghost" style="width: 100%; margin-top: 4px;" onclick="closeChoiceModal()">
+          إلغاء والبقاء في الواجهة
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container"></div>
+
+  <script>
+    const TAB_META = {
+      add: {
+        title: "إضافة مجلد للمراقبة",
+        subtitle: "اختر مجلداً كاملاً لحمايته أو أضف ملفات محددة مع التشفير والتشغيل التلقائي"
+      },
+      watched: {
+        title: "المجلدات والملفات المراقبة",
+        subtitle: "استعراض المجلدات والملفات المراقبة حالياً وعدد نسخها المشفرة"
+      },
+      archive: {
+        title: "النسخ الاحتياطية",
+        subtitle: "تصفح الأرشيف المشفر (.mrfg) وفك تشفير واستعادة أي نسخة بضغطة زر"
+      },
+      contact: {
+        title: "اتصل بنا",
+        subtitle: "بيانات المطور وقنوات التواصل الرسمية والمجتمعات التقنية"
+      }
+    };
+
+    let appState = {
+      paused: false,
+      auto_start: false,
+      backup_dir: "",
+      archive_dir: "",
+      max_backups_per_file: 10,
+      debounce_ms: 300,
+      watched_files: [],
+      watched_dirs: [],
+      backups: []
+    };
+
+    let pendingModalAction = null;
+
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tab = btn.dataset.tab;
+        document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("tab-" + tab).classList.add("active");
+        document.getElementById("page-title").textContent = TAB_META[tab].title;
+        document.getElementById("page-subtitle").textContent = TAB_META[tab].subtitle;
+      });
+    });
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes <= 0) return "0 B";
+      const units = ["B", "KB", "MB", "GB"];
+      let idx = 0;
+      let val = bytes;
+      while (val >= 1024 && idx < units.length - 1) {
+        val /= 1024;
+        idx++;
+      }
+      return (idx === 0 ? val : val.toFixed(1)) + " " + units[idx];
+    }
+
+    function escapeHTML(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function showToast(message, type = "success") {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      el.className = "toast " + type;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.remove();
+      }, 3200);
+    }
+
+    function openConfirmModal(title, message, confirmLabel, confirmClass, onConfirm) {
+      document.getElementById("modal-title").textContent = title;
+      document.getElementById("modal-message").textContent = message;
+      const btn = document.getElementById("modal-confirm-btn");
+      btn.textContent = confirmLabel;
+      btn.className = "btn " + confirmClass;
+      pendingModalAction = onConfirm;
+      btn.onclick = async () => {
+        const fn = pendingModalAction;
+        closeModal();
+        if (fn) await fn();
+      };
+      document.getElementById("confirm-modal").classList.add("open");
+    }
+
+    function closeModal() {
+      pendingModalAction = null;
+      document.getElementById("confirm-modal").classList.remove("open");
+    }
+
+    function openCloseChoiceModal() {
+      document.getElementById("close-choice-modal").classList.add("open");
+    }
+
+    function closeChoiceModal() {
+      document.getElementById("close-choice-modal").classList.remove("open");
+    }
+
+    async function handleMinimizeToTray() {
+      closeChoiceModal();
+      try {
+        await window.fgMinimizeToTray();
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    }
+
+    async function handleExitCompletely() {
+      closeChoiceModal();
+      try {
+        await window.fgExitApp();
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    }
+
+    function syncMaxBackupsInputs(val) {
+      document.getElementById("range-max-backups").value = val;
+      document.getElementById("input-max-backups").value = val;
+    }
+
+    function syncDebounceInputs(val) {
+      document.getElementById("range-debounce").value = val;
+      document.getElementById("input-debounce").value = val;
+    }
+
+    function updateStatusUI() {
+      const paused = !!appState.paused;
+      const dot = document.getElementById("sidebar-dot");
+      const sideText = document.getElementById("sidebar-status-text");
+      const statStatus = document.getElementById("stat-status");
+      const sideBtn = document.getElementById("btn-sidebar-toggle");
+      const topBtn = document.getElementById("btn-top-toggle");
+
+      if (paused) {
+        dot.classList.add("paused");
+        sideText.textContent = "متوقف مؤقتاً (Paused)";
+        statStatus.textContent = "Paused";
+        statStatus.style.color = "var(--gold-soft)";
+        sideBtn.textContent = "▶ استئناف المراقبة";
+        topBtn.textContent = "▶ استئناف المراقبة";
+        topBtn.className = "btn btn-gold";
+      } else {
+        dot.classList.remove("paused");
+        sideText.textContent = "نشط (Active)";
+        statStatus.textContent = "Active";
+        statStatus.style.color = "var(--emerald)";
+        sideBtn.textContent = "⏸ إيقاف مؤقت";
+        topBtn.textContent = "⏸ إيقاف مؤقت";
+        topBtn.className = "btn btn-emerald";
+      }
+    }
+
+    function renderWatchedTable() {
+      const dirsTbody = document.getElementById("watched-dirs-tbody");
+      const tbody = document.getElementById("watched-tbody");
+      const filesWrap = document.getElementById("watched-files-wrap");
+      const query = (document.getElementById("search-watched").value || "").trim().toLowerCase();
+
+      const dirRows = (appState.watched_dirs || []).filter((item) => {
+        if (!query) return true;
+        return item.name.toLowerCase().includes(query) || item.path.toLowerCase().includes(query);
+      });
+
+      if (dirRows.length === 0) {
+        dirsTbody.innerHTML = '<tr><td colspan="5" class="empty-state">لا توجد مجلدات قيد المراقبة حالياً. اضغط "اختيار مجلد من الجهاز" لإضافة مجلد كامل للحماية.</td></tr>';
+      } else {
+        dirsTbody.innerHTML = dirRows.map((item) => {
+          const statusTag = item.exists
+            ? '<span class="tag tag-ok">' + item.file_count + ' ملف</span>'
+            : '<span class="tag tag-missing">غير موجود</span>';
+          const encodedPath = encodeURIComponent(item.path);
+
+          return `
+            <tr>
+              <td>
+                <div class="file-name-cell">
+                  <span>📁</span>
+                  <span>${escapeHTML(item.name)}</span>
+                </div>
+              </td>
+              <td class="mono" style="font-size: 0.8rem; color: var(--text-muted); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHTML(item.path)}">${escapeHTML(item.path)}</td>
+              <td>${statusTag}</td>
+              <td><span class="tag tag-warn">${item.backup_count} نسخة</span></td>
+              <td>
+                <div class="actions-cell">
+                  <button class="btn btn-ghost btn-sm" onclick="handleOpenFolderPath(decodeURIComponent('${encodedPath}'))">فتح المجلد</button>
+                  <button class="btn btn-danger btn-sm" onclick="confirmRemoveWatchedDir(decodeURIComponent('${encodedPath}'))">إزالة من المراقبة</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      const rows = (appState.watched_files || []).filter((item) => {
+        if (!query) return true;
+        return item.name.toLowerCase().includes(query) || item.path.toLowerCase().includes(query);
+      });
+
+      if ((appState.watched_files || []).length === 0) {
+        filesWrap.style.display = "none";
+        tbody.innerHTML = "";
+        return;
+      }
+
+      filesWrap.style.display = "block";
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty-state">لا توجد ملفات فردية مطابقة لنتيجة البحث.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = rows.map((item) => {
+        const statusTag = item.exists
+          ? '<span class="tag tag-ok">' + formatBytes(item.size_bytes) + '</span>'
+          : '<span class="tag tag-missing">غير موجود</span>';
+        const encodedPath = encodeURIComponent(item.path);
+
+        return `
+          <tr>
+            <td>
+              <div class="file-name-cell">
+                <span>📄</span>
+                <span>${escapeHTML(item.name)}</span>
+              </div>
+            </td>
+            <td class="mono" style="font-size: 0.8rem; color: var(--text-muted); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHTML(item.path)}">${escapeHTML(item.path)}</td>
+            <td>${statusTag}</td>
+            <td><span class="tag tag-warn">${item.backup_count} نسخة</span></td>
+            <td>
+              <div class="actions-cell">
+                <button class="btn btn-ghost btn-sm" onclick="handleOpenFileLocation(decodeURIComponent('${encodedPath}'))">فتح موقع الملف</button>
+                <button class="btn btn-danger btn-sm" onclick="confirmRemoveWatched(decodeURIComponent('${encodedPath}'))">إزالة من المراقبة</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderArchiveTable() {
+      const tbody = document.getElementById("archive-tbody");
+      const query = (document.getElementById("search-archive").value || "").trim().toLowerCase();
+      const rows = (appState.backups || []).filter((item) => {
+        if (!query) return true;
+        return (
+          item.original_name.toLowerCase().includes(query) ||
+          item.archive_name.toLowerCase().includes(query)
+        );
+      });
+
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="empty-state">لا توجد نسخ مشفرة مطابقة في الأرشيف بعد.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = rows.map((item) => {
+        const encArchive = encodeURIComponent(item.archive_path);
+        const encTarget = encodeURIComponent(item.target_path || "");
+        const encName = encodeURIComponent(item.original_name);
+        const restoreBtn = item.can_restore
+          ? `<button class="btn btn-gold btn-sm" onclick="confirmRestore(decodeURIComponent('${encArchive}'), decodeURIComponent('${encTarget}'), decodeURIComponent('${encName}'))">استعادة هذه النسخة</button>`
+          : `<button class="btn btn-ghost btn-sm" disabled title="الملف لم يعد ضمن قائمة المراقبة الحالية">غير مرتبط</button>`;
+
+        return `
+          <tr>
+            <td>
+              <div class="file-name-cell">
+                <span>🔐</span>
+                <div>
+                  <div>${escapeHTML(item.original_name)}</div>
+                  <div class="mono" style="font-size: 0.74rem; color: var(--text-dim);">${escapeHTML(item.archive_name)}</div>
+                </div>
+              </div>
+            </td>
+            <td class="mono" style="font-size: 0.82rem; color: var(--cyan);">${escapeHTML(item.captured_at || "-")}</td>
+            <td><span class="tag tag-ok">${formatBytes(item.size_bytes)}</span></td>
+            <td>
+              <div class="actions-cell">
+                ${restoreBtn}
+                <button class="btn btn-ghost btn-sm" onclick="handleOpenArchiveFolder()">فتح مجلد النسخ</button>
+                <button class="btn btn-danger btn-sm" onclick="confirmDeleteBackup(decodeURIComponent('${encArchive}'), decodeURIComponent('${encName}'))">حذف النسخة</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function applyState(state) {
+      appState = state || appState;
+      const dirCount = (appState.watched_dirs || []).length;
+      const fileCount = (appState.watched_files || []).length;
+      document.getElementById("badge-watched").textContent = dirCount + fileCount;
+      document.getElementById("badge-archive").textContent = (appState.backups || []).length;
+      document.getElementById("stat-dirs").textContent = dirCount;
+      document.getElementById("stat-watched").textContent = fileCount;
+      document.getElementById("stat-archive").textContent = (appState.backups || []).length;
+      document.getElementById("stat-max-backups").textContent = appState.max_backups_per_file;
+      document.getElementById("display-backup-dir").textContent = appState.backup_dir || "-";
+      document.getElementById("toggle-autostart").checked = !!appState.auto_start;
+      syncMaxBackupsInputs(appState.max_backups_per_file || 10);
+      syncDebounceInputs(appState.debounce_ms || 300);
+      updateStatusUI();
+      renderWatchedTable();
+      renderArchiveTable();
+    }
+
+    async function refreshDashboard() {
+      try {
+        const state = await window.fgGetState();
+        applyState(state);
+      } catch (err) {
+        showToast("تعذر تحديث البيانات: " + err, "error");
+      }
+    }
+
+    async function handlePickAndAddFolder() {
+      try {
+        const res = await window.fgPickAndAddFolder();
+        if (!res || res.canceled) return;
+        applyState(res.state);
+        showToast("تمت إضافة المجلد للمراقبة وتشفير نسخ الظل وحفظ الإعدادات");
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    }
+
+    async function handleOpenFolderPath(path) {
+      try {
+        await window.fgOpenFolder(path);
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    }
+
+    function confirmRemoveWatchedDir(path) {
+      openConfirmModal(
+        "إزالة مجلد من المراقبة",
+        "هل تريد إزالة المجلد التالي من المراقبة الفورية؟ لن يتم حذف النسخ المشفرة المحفوظة مسبقاً:\n" + path,
+        "إزالة المجلد",
+        "btn-danger",
+        async () => {
+          try {
+            const state = await window.fgRemoveWatchedDir(path);
+            applyState(state);
+            showToast("تمت إزالة المجلد من المراقبة وحفظ الإعدادات");
+          } catch (err) {
+            showToast(String(err), "error");
+          }
+        }
+      );
+    }
+
+    async function handlePickAndAddFile() {
+      try {
+        const res = await window.fgPickAndAddFile();
+        if (!res || res.canceled) return;
+        applyState(res.state);
+        showToast("تمت إضافة الملف وتشفير نسخة الظل وحفظ الإعدادات");
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    }
+
+    async function handlePickBackupDir() {
+      try {
+        const res = await window.fgPickBackupDir();
+        if (!res || res.canceled) return;
+        applyState(res.state);
+        showToast("تم تحديث مجلد النسخ الاحتياطي تلقائياً");
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    }
+
+    async function handleSaveSettings() {
+      const maxBackups = parseInt(document.getElementById("input-max-backups").value, 10);
+      const debounceMs = parseInt(document.getElementById("input-debounce").value, 10);
+      if (isNaN(maxBackups) || maxBackups < 1 || isNaN(debounceMs) || debounceMs < 50) {
+        showToast("يرجى إدخال قيم صالحة للإعدادات", "error");
+        return;
+      }
+      try {
+        const state = await window.fgUpdateSettings(maxBackups, debounceMs);
+        applyState(state);
+        showToast("تم حفظ الإعدادات وتطبيقها على المحرك");
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    }
+
+    async function handleToggleAutoStart(enabled) {
+      try {
+        const state = await window.fgSetAutoStart(!!enabled);
+        applyState(state);
+        showToast(enabled ? "تم تفعيل التشغيل التلقائي مع إقلاع ويندوز" : "تم تعطيل التشغيل التلقائي عند الإقلاع");
+      } catch (err) {
+        document.getElementById("toggle-autostart").checked = !enabled;
+        showToast("تعذر تحديث سجل ويندوز: " + err, "error");
+      }
+    }
+
+    async function handleToggleMonitoring() {
+      try {
+        const state = await window.fgTogglePause();
+        applyState(state);
+        showToast(state.paused ? "تم إيقاف المراقبة مؤقتاً" : "تم استئناف المراقبة الفورية");
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    }
+
+    async function handleOpenFileLocation(path) {
+      try {
+        await window.fgOpenFileLocation(path);
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    }
+
+    function confirmRemoveWatched(path) {
+      openConfirmModal(
+        "إزالة ملف من المراقبة",
+        "هل تريد إزالة الملف التالي من المراقبة الفورية؟ لن يتم حذف نسخه المشفرة السابقة:\n" + path,
+        "إزالة",
+        "btn-danger",
+        async () => {
+          try {
+            const state = await window.fgRemoveWatchedFile(path);
+            applyState(state);
+            showToast("تمت إزالة الملف من المراقبة وحفظ الإعدادات");
+          } catch (err) {
+            showToast(String(err), "error");
+          }
+        }
+      );
+    }
+
+    function confirmRestore(archivePath, targetPath, name) {
+      openConfirmModal(
+        "تأكيد فك التشفير والاستعادة",
+        "سيتم فك تشفير هذه النسخة المحفوظة واستبدال الملف الحالي (" + name + ") بها، مع أرشفة حالته الحالية تلقائياً قبل الاستبدال. هل تريد المتابعة؟",
+        "استعادة الآن",
+        "btn-gold",
+        async () => {
+          try {
+            const state = await window.fgRestoreBackup(archivePath, targetPath);
+            applyState(state);
+            showToast("تم فك التشفير واستعادة النسخة بنجاح");
+          } catch (err) {
+            showToast(String(err), "error");
+          }
+        }
+      );
+    }
+
+    function confirmDeleteBackup(archivePath, name) {
+      openConfirmModal(
+        "حذف النسخة المشفرة",
+        "هل أنت متأكد من حذف هذه النسخة المؤرشفة للملف (" + name + ") بشكل نهائي؟",
+        "حذف نهائي",
+        "btn-danger",
+        async () => {
+          try {
+            const state = await window.fgDeleteBackup(archivePath);
+            applyState(state);
+            showToast("تم حذف النسخة من الأرشيف");
+          } catch (err) {
+            showToast(String(err), "error");
+          }
+        }
+      );
+    }
+
+    async function handleOpenBackupFolder() {
+      try {
+        await window.fgOpenBackupFolder();
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    }
+
+    async function handleOpenArchiveFolder() {
+      try {
+        await window.fgOpenArchiveFolder();
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    }
+
+    async function handleOpenURL(url) {
+      try {
+        await window.fgOpenURL(url);
+      } catch (err) {
+        showToast(String(err), "error");
+      }
+    }
+
+    async function handleCopy(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast("تم النسخ إلى الحافظة: " + text);
+      } catch (_) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+        showToast("تم النسخ إلى الحافظة");
+      }
+    }
+
+    window.refreshDashboard = refreshDashboard;
+    window.openCloseChoiceModal = openCloseChoiceModal;
+    window.addEventListener("DOMContentLoaded", refreshDashboard);
+  </script>
+</body>
+</html>

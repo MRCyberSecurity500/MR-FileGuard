@@ -1,0 +1,7 @@
+{
+  "backup_dir": "C:\\MRFileGuardBackups",
+  "max_backups_per_file": 10,
+  "debounce_ms": 300,
+  "watched_files": [],
+  "watched_dirs": []
+}

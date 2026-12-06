@@ -1,0 +1,8 @@
+# Project Rules: FileGuardGo (Windows Pre-Modification Backup Agent)
+- Language: Go (latest stable version), compiled for Windows (`GOOS=windows GOARCH=amd64`).
+- Architecture: Event-driven only. NEVER use infinite loops with `time.Sleep` for file polling.
+- Core Library: Use `github.com/fsnotify/fsnotify` for native Windows `ReadDirectoryChangesW` events.
+- Pre-Modification Strategy (Shadow Cache): Since user-mode Windows cannot block file writes without a kernel minifilter driver, maintain an initial clean copy (Shadow Cache) of all watched files in a hidden `.shadow_cache` directory upon startup. When a write/rename/remove event occurs on a watched file, immediately promote the existing shadow copy to a timestamped backup in the archive folder BEFORE refreshing the shadow cache with the newly modified file.
+- Deduplication: Always compare SHA-256 hashes before creating a backup to avoid duplicate backups on metadata-only touches.
+- Concurrency: Handle Windows file locks gracefully using exponential backoff retry (max 5 attempts, starting at 50ms) when reading newly modified files to update the shadow cache.
+- Build Target: Support building without a console window (`-ldflags="-H windowsgui"`).

@@ -1,0 +1,37 @@
+# Binaries & Installers
+*.exe
+*.dll
+*.so
+*.dylib
+*.syso
+*.test
+*.out
+dist/
+Output/
+release_ready/
+
+# Local Shadow Storage, Backups & Keys
+.shadow/
+.shadow_cache/
+backups/
+archive/
+*.mrfg
+*.bak
+master.key
+archive_targets.json
+*.db
+*.sqlite
+*.sqlite3
+
+# Local Runtime Config & Logs
+*.log
+*.tmp
+output.txt
+
+# OS & IDE Files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
