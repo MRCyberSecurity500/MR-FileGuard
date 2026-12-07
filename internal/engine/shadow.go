@@ -127,6 +127,9 @@ func (sm *ShadowManager) Initialize(ctx context.Context, watchedFiles []string) 
 			return err
 		}
 		if _, err := sm.SeedShadow(ctx, targetPath); err != nil {
+			if errors.Is(err, os.ErrNotExist) || os.IsNotExist(err) {
+				continue
+			}
 			return fmt.Errorf("failed to initialize shadow copy for %q: %w", targetPath, err)
 		}
 	}

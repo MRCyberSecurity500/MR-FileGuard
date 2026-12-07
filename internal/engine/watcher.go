@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -30,13 +31,14 @@ type Watcher struct {
 	backupDirKey   string
 	debounce       time.Duration
 
-	mu          sync.Mutex
-	closed      bool
-	watchedDirs map[string]struct{}
-	fileLocks   map[string]*sync.Mutex
-	timers      map[string]*time.Timer
-	generations map[string]uint64
-	wg          sync.WaitGroup
+	mu           sync.Mutex
+	closed       bool
+	watchedDirs  map[string]struct{}
+	missingPaths map[string]string
+	fileLocks    map[string]*sync.Mutex
+	timers       map[string]*time.Timer
+	generations  map[string]uint64
+	wg           sync.WaitGroup
 
 	onBackup func(targetPath, archivePath string)
 	onError  func(err error)
@@ -88,6 +90,7 @@ func NewWatcher(cfg *config.Config, shadow *ShadowManager, opts ...WatcherOption
 		backupDirKey:   backupDirKey,
 		debounce:       cfg.DebounceDuration(),
 		watchedDirs:    make(map[string]struct{}),
+		missingPaths:   make(map[string]string),
 		fileLocks:      make(map[string]*sync.Mutex, len(cfg.WatchedFiles)),
 		timers:         make(map[string]*time.Timer, len(cfg.WatchedFiles)),
 		generations:    make(map[string]uint64, len(cfg.WatchedFiles)),
@@ -120,17 +123,23 @@ func NewWatcher(cfg *config.Config, shadow *ShadowManager, opts ...WatcherOption
 		w.fileLocks[key] = &sync.Mutex{}
 
 		parentDir := filepath.Dir(absTarget)
-		if err := w.addWatchDir(parentDir, false); err != nil && !errors.Is(err, os.ErrNotExist) {
-			_ = fsWatch.Close()
-			return nil, err
+		if err := w.addWatchDir(parentDir, false); err != nil {
+			if errors.Is(err, os.ErrNotExist) || os.IsNotExist(err) {
+				w.recordMissingPath(absTarget)
+			} else {
+				_ = fsWatch.Close()
+				return nil, err
+			}
+		} else if _, statErr := os.Stat(absTarget); errors.Is(statErr, os.ErrNotExist) || os.IsNotExist(statErr) {
+			w.recordMissingPath(absTarget)
 		}
 	}
 
 	for _, rawDir := range cfg.WatchedDirs {
-		dirKey, err := normalizePathKey(rawDir)
-		if err != nil {
+		dirKey, dirErr := normalizePathKey(rawDir)
+		if dirErr != nil {
 			_ = fsWatch.Close()
-			return nil, fmt.Errorf("invalid watched folder %q: %w", rawDir, err)
+			return nil, fmt.Errorf("invalid watched folder %q: %w", rawDir, dirErr)
 		}
 		if isInsideDir(backupDirKey, dirKey) {
 			_ = fsWatch.Close()
@@ -141,16 +150,20 @@ func NewWatcher(cfg *config.Config, shadow *ShadowManager, opts ...WatcherOption
 			return nil, fmt.Errorf("backup_dir %q cannot be inside watched folder %q", cfg.BackupDir, rawDir)
 		}
 
-		absDir, err := filepath.Abs(rawDir)
-		if err != nil {
+		absDir, absErr := filepath.Abs(rawDir)
+		if absErr != nil {
 			_ = fsWatch.Close()
-			return nil, fmt.Errorf("failed to resolve watched folder %q: %w", rawDir, err)
+			return nil, fmt.Errorf("failed to resolve watched folder %q: %w", rawDir, absErr)
 		}
 
 		w.watchedDirKeys = append(w.watchedDirKeys, dirKey)
-		if err := w.addWatchSubtree(absDir, false); err != nil && !errors.Is(err, os.ErrNotExist) {
-			_ = fsWatch.Close()
-			return nil, err
+		if err := w.addWatchSubtree(absDir, false); err != nil {
+			if errors.Is(err, os.ErrNotExist) || os.IsNotExist(err) {
+				w.recordMissingPath(absDir)
+			} else {
+				_ = fsWatch.Close()
+				return nil, err
+			}
 		}
 	}
 
@@ -286,7 +299,54 @@ func (w *Watcher) EnsureTargetWatched(ctx context.Context, targetPath string) er
 	if _, err := w.shadow.SeedShadow(ctx, absTarget); err != nil {
 		return err
 	}
+	w.clearMissingPath(absTarget)
 	return nil
+}
+
+// MissingPaths returns a sorted snapshot of watched files or folders that were absent on disk.
+func (w *Watcher) MissingPaths() []string {
+	if w == nil {
+		return nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := make([]string, 0, len(w.missingPaths))
+	for _, p := range w.missingPaths {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (w *Watcher) recordMissingPath(absPath string) {
+	key, err := normalizePathKey(absPath)
+	if err != nil {
+		return
+	}
+	w.mu.Lock()
+	if w.missingPaths != nil {
+		w.missingPaths[key] = absPath
+	}
+	w.mu.Unlock()
+}
+
+func (w *Watcher) clearMissingPath(absPath string) {
+	key, err := normalizePathKey(absPath)
+	if err != nil {
+		return
+	}
+	w.mu.Lock()
+	if w.missingPaths != nil {
+		delete(w.missingPaths, key)
+		for dirKey, dirPath := range w.missingPaths {
+			if isInsideDir(dirKey, key) {
+				if st, statErr := os.Stat(dirPath); statErr == nil && st.IsDir() {
+					delete(w.missingPaths, dirKey)
+				}
+			}
+		}
+	}
+	w.mu.Unlock()
 }
 
 func (w *Watcher) addWatchDir(dirPath string, forceReadd bool) error {
@@ -296,6 +356,13 @@ func (w *Watcher) addWatchDir(dirPath string, forceReadd bool) error {
 	}
 	if isInsideDir(w.backupDirKey, dirKey) {
 		return fmt.Errorf("directory %q cannot be inside backup_dir %q", dirPath, w.cfg.BackupDir)
+	}
+
+	if _, statErr := os.Stat(dirPath); statErr != nil {
+		if errors.Is(statErr, os.ErrNotExist) || os.IsNotExist(statErr) {
+			return fmt.Errorf("directory %q does not exist: %w", dirPath, os.ErrNotExist)
+		}
+		return fmt.Errorf("failed to inspect directory %q: %w", dirPath, statErr)
 	}
 
 	w.mu.Lock()

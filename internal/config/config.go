@@ -50,6 +50,15 @@ func Load(path string) (*Config, error) {
 		cfg.DebounceMs = DefaultDebounceMs
 	}
 
+	// Anchor relative backup_dir to the config file directory rather than the process working directory
+	// (important when launched at Windows startup with System32 as CWD).
+	if absCfgPath, absErr := filepath.Abs(path); absErr == nil {
+		trimmedBackup := strings.TrimSpace(cfg.BackupDir)
+		if trimmedBackup != "" && !filepath.IsAbs(trimmedBackup) {
+			cfg.BackupDir = filepath.Join(filepath.Dir(absCfgPath), trimmedBackup)
+		}
+	}
+
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -248,8 +257,11 @@ func validateWatchedFile(raw, absBackupDir string) (string, error) {
 
 	info, err := os.Stat(absFile)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return "", fmt.Errorf("target file %q does not exist", absFile)
+		if errors.Is(err, os.ErrNotExist) || os.IsNotExist(err) {
+			if isSubPath(absBackupDir, absFile) {
+				return "", fmt.Errorf("target file %q cannot be inside backup_dir %q", absFile, absBackupDir)
+			}
+			return absFile, nil
 		}
 		return "", fmt.Errorf("failed to inspect target file %q: %w", absFile, err)
 	}
@@ -283,8 +295,14 @@ func validateWatchedDir(raw, absBackupDir string) (string, error) {
 
 	info, err := os.Stat(absDir)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return "", fmt.Errorf("target folder %q does not exist", absDir)
+		if errors.Is(err, os.ErrNotExist) || os.IsNotExist(err) {
+			if isSubPath(absBackupDir, absDir) {
+				return "", fmt.Errorf("watched folder %q cannot be inside backup_dir %q", absDir, absBackupDir)
+			}
+			if isSubPath(absDir, absBackupDir) {
+				return "", fmt.Errorf("backup_dir %q cannot be inside watched folder %q", absBackupDir, absDir)
+			}
+			return absDir, nil
 		}
 		return "", fmt.Errorf("failed to inspect target folder %q: %w", absDir, err)
 	}

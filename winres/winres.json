@@ -9,7 +9,7 @@
       "0409": {
         "identity": {
           "name": "MR.FileGuard",
-          "version": "2.0.0.0"
+          "version": "1.0.1.0"
         },
         "description": "Pre-Modification File Protection Agent",
         "minimum-os": "win10",
@@ -26,19 +26,19 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "2.0.0.0",
-          "product_version": "2.0.0.0"
+          "file_version": "1.0.1.0",
+          "product_version": "1.0.1.0"
         },
         "info": {
           "0409": {
             "CompanyName": "Eng. Majd Rashad",
             "FileDescription": "Pre-Modification File Protection Agent",
-            "FileVersion": "2.0.0.0",
+            "FileVersion": "1.0.1.0",
             "InternalName": "MR FileGuard",
             "LegalCopyright": "Copyright (C) 2026 Eng. Majd Rashad",
             "OriginalFilename": "MR FileGuard.exe",
             "ProductName": "MR FileGuard",
-            "ProductVersion": "2.0.0.0"
+            "ProductVersion": "1.0.1"
           }
         }
       }

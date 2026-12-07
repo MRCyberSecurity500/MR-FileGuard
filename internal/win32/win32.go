@@ -453,7 +453,8 @@ func setAutoStartAtKey(root registry.Key, subKey, valueName, exePath string, ena
 		}
 		defer k.Close()
 
-		quoted := `"` + exePath + `"`
+		cleanedExe := strings.Trim(strings.TrimSpace(exePath), `"`)
+		quoted := `"` + cleanedExe + `"`
 		if err := k.SetStringValue(valueName, quoted); err != nil {
 			return fmt.Errorf("failed to write registry value %q: %w", valueName, err)
 		}

@@ -82,15 +82,6 @@ func TestValidateErrors(t *testing.T) {
 			},
 		},
 		{
-			name: "watched file does not exist",
-			cfg: &Config{
-				BackupDir:         backupDir,
-				MaxBackupsPerFile: 5,
-				DebounceMs:        300,
-				WatchedFiles:      []string{filepath.Join(tmp, "missing.txt")},
-			},
-		},
-		{
 			name: "watched path is a directory",
 			cfg: &Config{
 				BackupDir:         backupDir,
@@ -237,6 +228,43 @@ func TestValidateWatchedDirs(t *testing.T) {
 	}
 	if err := fileAsDirCfg.Validate(); err == nil {
 		t.Fatal("expected error when watched_dirs contains a file")
+	}
+}
+
+func TestValidateAllowsMissingWatchedPathsAndRelativeBackupDir(t *testing.T) {
+	tmp := t.TempDir()
+	missingFile := filepath.Join(tmp, "deleted_parent", "lost.txt")
+	missingDir := filepath.Join(tmp, "deleted_folder")
+	cfgDir := filepath.Join(tmp, "app_root")
+	if err := os.MkdirAll(cfgDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	cfgPath := filepath.Join(cfgDir, "config.json")
+	raw := `{
+  "backup_dir": "local_backups",
+  "max_backups_per_file": 7,
+  "debounce_ms": 200,
+  "watched_files": [` + jsonString(missingFile) + `],
+  "watched_dirs": [` + jsonString(missingDir) + `]
+}`
+	if err := os.WriteFile(cfgPath, []byte(raw), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := Load(cfgPath)
+	if err != nil {
+		t.Fatalf("expected Load to tolerate missing watched paths, got: %v", err)
+	}
+	wantBackupDir := filepath.Join(cfgDir, "local_backups")
+	if filepath.Clean(loaded.BackupDir) != filepath.Clean(wantBackupDir) {
+		t.Fatalf("expected relative backup_dir resolved against config dir %q, got %q", wantBackupDir, loaded.BackupDir)
+	}
+	if len(loaded.WatchedFiles) != 1 || filepath.Clean(loaded.WatchedFiles[0]) != filepath.Clean(missingFile) {
+		t.Fatalf("expected missing watched file retained, got %+v", loaded.WatchedFiles)
+	}
+	if len(loaded.WatchedDirs) != 1 || filepath.Clean(loaded.WatchedDirs[0]) != filepath.Clean(missingDir) {
+		t.Fatalf("expected missing watched dir retained, got %+v", loaded.WatchedDirs)
 	}
 }
 

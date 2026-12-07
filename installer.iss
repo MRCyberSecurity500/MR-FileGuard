@@ -2,7 +2,7 @@
 ; Build with: ISCC.exe installer.iss
 
 #define MyAppName "MR FileGuard"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "Eng. Majd Rashad"
 #define MyAppURL "https://t.me/ENGNEER_MR"
 #define MyAppExeName "MR FileGuard.exe"

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,10 +13,12 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"fileguard/internal/config"
@@ -45,6 +48,7 @@ type WatchedFileInfo struct {
 	Path        string `json:"path"`
 	SizeBytes   int64  `json:"size_bytes"`
 	Exists      bool   `json:"exists"`
+	Status      string `json:"status"`
 	BackupCount int    `json:"backup_count"`
 }
 
@@ -53,13 +57,24 @@ type WatchedDirInfo struct {
 	Name        string `json:"name"`
 	Path        string `json:"path"`
 	Exists      bool   `json:"exists"`
+	Status      string `json:"status"`
 	FileCount   int    `json:"file_count"`
 	BackupCount int    `json:"backup_count"`
+}
+
+// ActivityEntry represents a recent protection event shown in the UI Live Activity Stream.
+type ActivityEntry struct {
+	ID        string `json:"id"`
+	Kind      string `json:"kind"`
+	Title     string `json:"title"`
+	Detail    string `json:"detail"`
+	Timestamp string `json:"timestamp"`
 }
 
 // DashboardState holds the full application state rendered by the WebView2 UI.
 type DashboardState struct {
 	Paused            bool                  `json:"paused"`
+	Capturing         bool                  `json:"capturing"`
 	AutoStart         bool                  `json:"auto_start"`
 	BackupDir         string                `json:"backup_dir"`
 	ArchiveDir        string                `json:"archive_dir"`
@@ -67,13 +82,23 @@ type DashboardState struct {
 	DebounceMs        int                   `json:"debounce_ms"`
 	WatchedFiles      []WatchedFileInfo     `json:"watched_files"`
 	WatchedDirs       []WatchedDirInfo      `json:"watched_dirs"`
+	MissingPaths      []string              `json:"missing_paths"`
 	Backups           []engine.BackupRecord `json:"backups"`
+	Activities        []ActivityEntry       `json:"activities"`
 }
 
 // ActionResult represents the result of a native picker dialog action.
 type ActionResult struct {
 	Canceled bool            `json:"canceled"`
 	State    *DashboardState `json:"state,omitempty"`
+}
+
+// EventPayload is pushed immediately from Go to the WebView2 UI when protection events occur.
+type EventPayload struct {
+	Seq    uint64          `json:"seq"`
+	Event  *ActivityEntry  `json:"event,omitempty"`
+	State  *DashboardState `json:"state,omitempty"`
+	Notify bool            `json:"notify,omitempty"`
 }
 
 type appController struct {
@@ -88,7 +113,12 @@ type appController struct {
 	shuttingDown bool
 
 	onChangeMu sync.RWMutex
-	onChange   func()
+	onChange   func(ActivityEntry, bool)
+
+	activityMu    sync.Mutex
+	activities    []ActivityEntry
+	activitySeq   uint64
+	lastCaptureMs atomic.Int64
 
 	logMu   sync.Mutex
 	logger  *log.Logger
@@ -156,10 +186,14 @@ func run(rawConfigPath string) error {
 	defer cleanupIcon()
 
 	var webviewClosed atomic.Bool
+	var windowHidden atomic.Bool
+	var pushSeq atomic.Uint64
+
 	allowClose, cleanupHook, err := win32.InstallCloseToTrayHook(hwnd, func() {
 		if webviewClosed.Load() {
 			return
 		}
+		windowHidden.Store(false)
 		w.Dispatch(func() {
 			if webviewClosed.Load() {
 				return
@@ -173,15 +207,35 @@ func run(rawConfigPath string) error {
 	}
 	defer cleanupHook()
 
-	notifyUI := func() {
-		if webviewClosed.Load() {
+	notifyUI := func(ev ActivityEntry, notify bool) {
+		if webviewClosed.Load() || windowHidden.Load() {
 			return
 		}
+
+		seq := pushSeq.Add(1)
+		payload := EventPayload{
+			Seq:    seq,
+			Event:  &ev,
+			Notify: notify,
+		}
+		if state, stateErr := app.GetDashboardState(); stateErr == nil {
+			payload.State = state
+		}
+
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			return
+		}
+		if webviewClosed.Load() || windowHidden.Load() {
+			return
+		}
+
+		jsCall := "window.onFileGuardEvent && window.onFileGuardEvent(" + string(raw) + ")"
 		w.Dispatch(func() {
-			if webviewClosed.Load() {
+			if webviewClosed.Load() || windowHidden.Load() {
 				return
 			}
-			w.Eval("window.refreshDashboard && window.refreshDashboard()")
+			w.Eval(jsCall)
 		})
 	}
 	app.setOnChange(notifyUI)
@@ -193,6 +247,7 @@ func run(rawConfigPath string) error {
 			if webviewClosed.Load() {
 				return
 			}
+			windowHidden.Store(false)
 			w.Dispatch(func() {
 				if webviewClosed.Load() {
 					return
@@ -204,7 +259,18 @@ func run(rawConfigPath string) error {
 		OnTogglePause: func() (bool, error) {
 			paused, err := app.TogglePause()
 			if err == nil {
-				notifyUI()
+				activities := app.recentActivities()
+				if len(activities) > 0 {
+					notifyUI(activities[0], true)
+				} else {
+					ev := ActivityEntry{
+						ID:        fmt.Sprintf("tray-%d", time.Now().UnixNano()),
+						Kind:      "system",
+						Title:     "تحديث حالة المراقبة",
+						Timestamp: time.Now().Format("15:04:05"),
+					}
+					notifyUI(ev, true)
+				}
 			}
 			return paused, err
 		},
@@ -212,7 +278,8 @@ func run(rawConfigPath string) error {
 		OnReloadConfig: func() error {
 			err := app.ReloadConfig()
 			if err == nil {
-				notifyUI()
+				ev := app.recordActivity("system", "إعادة تحميل الإعدادات", "تم تحديث القواعد من ملف التكوين")
+				notifyUI(ev, true)
 			}
 			return err
 		},
@@ -230,7 +297,9 @@ func run(rawConfigPath string) error {
 		},
 	})
 
-	if err := bindDashboardRPC(w, app, hwnd, trayCtrl); err != nil {
+	if err := bindDashboardRPC(w, app, hwnd, trayCtrl, func() {
+		windowHidden.Store(true)
+	}); err != nil {
 		webviewClosed.Store(true)
 		allowClose()
 		w.Destroy()
@@ -265,7 +334,7 @@ func run(rawConfigPath string) error {
 	return nil
 }
 
-func bindDashboardRPC(w webview2.WebView, app *appController, hwnd uintptr, trayCtrl *tray.Controller) error {
+func bindDashboardRPC(w webview2.WebView, app *appController, hwnd uintptr, trayCtrl *tray.Controller, onMinimize func()) error {
 	bindings := map[string]any{
 		"fgGetState": func() (*DashboardState, error) {
 			return app.GetDashboardState()
@@ -339,8 +408,12 @@ func bindDashboardRPC(w webview2.WebView, app *appController, hwnd uintptr, tray
 			return app.GetDashboardState()
 		},
 		"fgMinimizeToTray": func() error {
+			if onMinimize != nil {
+				onMinimize()
+			}
 			win32.HideWindow(hwnd)
-			app.logf("window minimized to system tray by user")
+			debug.FreeOSMemory()
+			app.logf("window minimized to system tray by user; OS memory freed")
 			return nil
 		},
 		"fgExitApp": func() error {
@@ -385,6 +458,13 @@ func loadOrCreateConfig(rawConfigPath string) (string, *config.Config, error) {
 	resolved := resolveConfigPath(rawConfigPath)
 	if _, err := os.Stat(resolved); os.IsNotExist(err) && filepath.Base(resolved) == "config.json" {
 		def := config.DefaultConfig()
+		if !filepath.IsAbs(def.BackupDir) {
+			baseDir := filepath.Dir(resolved)
+			if exeDir := executableDir(); exeDir != "" {
+				baseDir = exeDir
+			}
+			def.BackupDir = filepath.Join(baseDir, def.BackupDir)
+		}
 		if saveErr := def.Save(resolved); saveErr != nil {
 			return resolved, nil, fmt.Errorf("failed to create default config %q: %w", resolved, saveErr)
 		}
@@ -410,22 +490,63 @@ func newAppController(configPath string, cfg *config.Config) (*appController, er
 	}
 
 	app.setupLogFileLocked(app.cfg.BackupDir)
+	app.recordActivity("system", "جاهزية درع الحماية", fmt.Sprintf("%d مجلد • %d ملف", len(app.cfg.WatchedDirs), len(app.cfg.WatchedFiles)))
+	if app.watcher != nil {
+		if missing := app.watcher.MissingPaths(); len(missing) > 0 {
+			app.recordActivity("system", "مسارات مفقودة بانتظار الاستعادة", fmt.Sprintf("%d مسار غير موجود على القرص", len(missing)))
+		}
+	}
 	app.logf("initialized MR FileGuard (watched_files=%d, backup_dir=%s)", len(app.cfg.WatchedFiles), app.cfg.BackupDir)
 	return app, nil
 }
 
-func (a *appController) setOnChange(fn func()) {
+func (a *appController) recordActivity(kind, title, detail string) ActivityEntry {
+	now := time.Now()
+	if kind == "backup" || kind == "encrypt" {
+		a.lastCaptureMs.Store(now.UnixMilli())
+	}
+
+	a.activityMu.Lock()
+	defer a.activityMu.Unlock()
+
+	a.activitySeq++
+	entry := ActivityEntry{
+		ID:        fmt.Sprintf("act-%d-%d", now.UnixNano(), a.activitySeq),
+		Kind:      kind,
+		Title:     title,
+		Detail:    detail,
+		Timestamp: now.Format("15:04:05"),
+	}
+
+	updated := make([]ActivityEntry, 0, 5)
+	updated = append(updated, entry)
+	for i := 0; i < len(a.activities) && len(updated) < 5; i++ {
+		updated = append(updated, a.activities[i])
+	}
+	a.activities = updated
+	return entry
+}
+
+func (a *appController) recentActivities() []ActivityEntry {
+	a.activityMu.Lock()
+	defer a.activityMu.Unlock()
+	out := make([]ActivityEntry, len(a.activities))
+	copy(out, a.activities)
+	return out
+}
+
+func (a *appController) setOnChange(fn func(ActivityEntry, bool)) {
 	a.onChangeMu.Lock()
 	a.onChange = fn
 	a.onChangeMu.Unlock()
 }
 
-func (a *appController) emitChange() {
+func (a *appController) emitChange(ev ActivityEntry, notify bool) {
 	a.onChangeMu.RLock()
 	fn := a.onChange
 	a.onChangeMu.RUnlock()
 	if fn != nil {
-		fn()
+		fn(ev, notify)
 	}
 }
 
@@ -477,15 +598,20 @@ func (a *appController) GetDashboardState() (*DashboardState, error) {
 	watchedInfo := make([]WatchedFileInfo, 0, len(cfg.WatchedFiles))
 	effectiveTargets := make([]string, 0, len(cfg.WatchedFiles))
 	seenTargets := make(map[string]struct{}, len(cfg.WatchedFiles))
+	missingPaths := make([]string, 0)
 
 	for _, target := range cfg.WatchedFiles {
 		info := WatchedFileInfo{
-			Name: filepath.Base(target),
-			Path: target,
+			Name:   filepath.Base(target),
+			Path:   target,
+			Status: "missing",
 		}
 		if st, err := os.Stat(target); err == nil && !st.IsDir() {
 			info.Exists = true
+			info.Status = "active"
 			info.SizeBytes = st.Size()
+		} else {
+			missingPaths = append(missingPaths, target)
 		}
 		if count, err := engine.CountBackupsForFile(archiveDir, target); err == nil {
 			info.BackupCount = count
@@ -503,11 +629,13 @@ func (a *appController) GetDashboardState() (*DashboardState, error) {
 	absBackupClean := strings.ToLower(filepath.Clean(cfg.BackupDir))
 	for _, dir := range cfg.WatchedDirs {
 		dirInfo := WatchedDirInfo{
-			Name: filepath.Base(dir),
-			Path: dir,
+			Name:   filepath.Base(dir),
+			Path:   dir,
+			Status: "missing",
 		}
 		if st, err := os.Stat(dir); err == nil && st.IsDir() {
 			dirInfo.Exists = true
+			dirInfo.Status = "active"
 			_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
 				if walkErr != nil {
 					return nil
@@ -529,15 +657,14 @@ func (a *appController) GetDashboardState() (*DashboardState, error) {
 					return nil
 				}
 				dirInfo.FileCount++
-				if count, err := engine.CountBackupsForFile(archiveDir, path); err == nil {
-					dirInfo.BackupCount += count
-				}
 				if _, ok := seenTargets[cleanPath]; !ok {
 					seenTargets[cleanPath] = struct{}{}
 					effectiveTargets = append(effectiveTargets, path)
 				}
 				return nil
 			})
+		} else {
+			missingPaths = append(missingPaths, dir)
 		}
 		watchedDirsInfo = append(watchedDirsInfo, dirInfo)
 	}
@@ -547,8 +674,22 @@ func (a *appController) GetDashboardState() (*DashboardState, error) {
 		return nil, err
 	}
 
+	for i := range watchedDirsInfo {
+		dirBackupCount := 0
+		for _, b := range backups {
+			if b.TargetPath != "" && isPathWithinDir(watchedDirsInfo[i].Path, b.TargetPath) {
+				dirBackupCount++
+			}
+		}
+		watchedDirsInfo[i].BackupCount = dirBackupCount
+	}
+
+	lastCap := a.lastCaptureMs.Load()
+	capturing := !paused && lastCap > 0 && (time.Now().UnixMilli()-lastCap) < 1800
+
 	return &DashboardState{
 		Paused:            paused,
+		Capturing:         capturing,
 		AutoStart:         autoStart,
 		BackupDir:         cfg.BackupDir,
 		ArchiveDir:        archiveDir,
@@ -556,7 +697,9 @@ func (a *appController) GetDashboardState() (*DashboardState, error) {
 		DebounceMs:        cfg.DebounceMs,
 		WatchedFiles:      watchedInfo,
 		WatchedDirs:       watchedDirsInfo,
+		MissingPaths:      missingPaths,
 		Backups:           backups,
+		Activities:        a.recentActivities(),
 	}, nil
 }
 
@@ -581,7 +724,9 @@ func (a *appController) AddWatchedFile(filePath string) (*DashboardState, error)
 		return nil, err
 	}
 
+	ev := a.recordActivity("encrypt", "تشفير ظل ملف للمراقبة", filepath.Base(absTarget))
 	a.logf("added watched file via UI: %q", absTarget)
+	a.emitChange(ev, false)
 	return a.GetDashboardState()
 }
 
@@ -638,7 +783,9 @@ func (a *appController) AddWatchedDir(dirPath string) (*DashboardState, error) {
 		return nil, err
 	}
 
+	ev := a.recordActivity("encrypt", "تفعيل حماية مجلد كامل", filepath.Base(absDir))
 	a.logf("added watched folder via UI: %q", absDir)
+	a.emitChange(ev, false)
 	return a.GetDashboardState()
 }
 
@@ -744,7 +891,9 @@ func (a *appController) RestoreBackup(archivePath, targetPath string) (*Dashboar
 		}
 	}
 
+	ev := a.recordActivity("restore", "فك تشفير واستعادة نسخة", filepath.Base(absTarget))
 	a.logf("decrypted and restored backup %q -> %q", archivePath, absTarget)
+	a.emitChange(ev, false)
 	return a.GetDashboardState()
 }
 
@@ -754,7 +903,9 @@ func (a *appController) DeleteBackup(archivePath string) (*DashboardState, error
 		return nil, err
 	}
 
+	ev := a.recordActivity("system", "حذف نسخة من الأرشيف", filepath.Base(archivePath))
 	a.logf("deleted archive backup %q", archivePath)
+	a.emitChange(ev, false)
 	return a.GetDashboardState()
 }
 
@@ -769,6 +920,7 @@ func (a *appController) TogglePause() (bool, error) {
 	if !a.paused {
 		a.stopWatcherLocked()
 		a.paused = true
+		a.recordActivity("system", "إيقاف مؤقت للحماية", "تم تجميد المراقبة")
 		a.logf("monitoring paused by user")
 		return true, nil
 	}
@@ -781,6 +933,7 @@ func (a *appController) TogglePause() (bool, error) {
 	}
 
 	a.paused = false
+	a.recordActivity("system", "استئناف المراقبة الفورية", "المحرك نشط الآن")
 	a.logf("monitoring resumed by user")
 	return false, nil
 }
@@ -887,17 +1040,19 @@ func (a *appController) Shutdown() {
 }
 
 func (a *appController) initEngineLocked(cfg *config.Config) error {
-	shadow, err := engine.NewShadowManager(cfg.BackupDir, cfg.MaxBackupsPerFile)
+	watcherCfg := cloneConfig(cfg)
+	shadow, err := engine.NewShadowManager(watcherCfg.BackupDir, watcherCfg.MaxBackupsPerFile)
 	if err != nil {
 		return fmt.Errorf("failed to initialize shadow manager: %w", err)
 	}
 
 	watcher, err := engine.NewWatcher(
-		cfg,
+		watcherCfg,
 		shadow,
 		engine.WithOnBackup(func(targetPath, archivePath string) {
+			ev := a.recordActivity("backup", "نسخ احتياطي وتشفير (.mrfg)", filepath.Base(targetPath))
 			a.logf("encrypted and archived pre-modification copy of %q -> %q", targetPath, archivePath)
-			a.emitChange()
+			a.emitChange(ev, true)
 		}),
 		engine.WithOnError(func(err error) {
 			a.logf("watcher error: %v", err)
@@ -906,6 +1061,10 @@ func (a *appController) initEngineLocked(cfg *config.Config) error {
 	if err != nil {
 		shadow.Close()
 		return fmt.Errorf("failed to initialize watcher: %w", err)
+	}
+
+	for _, missing := range watcher.MissingPaths() {
+		a.logf("warning: watched path missing at startup (retained pending restore): %q", missing)
 	}
 
 	a.shadow = shadow
@@ -1021,15 +1180,19 @@ func isAllowedRestoreTarget(cfg *config.Config, absTarget string) bool {
 	if isWatchedPath(cfg.WatchedFiles, absTarget) {
 		return true
 	}
-	cleanedTarget := strings.ToLower(filepath.Clean(absTarget))
 	for _, dir := range cfg.WatchedDirs {
-		cleanedDir := strings.ToLower(filepath.Clean(dir))
-		rel, err := filepath.Rel(cleanedDir, cleanedTarget)
-		if err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if isPathWithinDir(dir, absTarget) {
 			return true
 		}
 	}
 	return false
+}
+
+func isPathWithinDir(dirPath, targetPath string) bool {
+	cleanedDir := strings.ToLower(filepath.Clean(dirPath))
+	cleanedTarget := strings.ToLower(filepath.Clean(targetPath))
+	rel, err := filepath.Rel(cleanedDir, cleanedTarget)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func isWatchedPath(watchedFiles []string, absTarget string) bool {
@@ -1066,18 +1229,51 @@ func acquireSingleInstanceMutex(name string) (syscall.Handle, error) {
 	return handle, nil
 }
 
-func resolveConfigPath(raw string) string {
-	if _, err := os.Stat(raw); err == nil {
-		return raw
-	}
-	if filepath.IsAbs(raw) {
-		return raw
-	}
+func executableDir() string {
 	exePath, err := os.Executable()
 	if err != nil {
-		return raw
+		return ""
 	}
-	return filepath.Join(filepath.Dir(exePath), raw)
+	absExe, err := filepath.Abs(exePath)
+	if err != nil {
+		return filepath.Dir(exePath)
+	}
+	return filepath.Dir(absExe)
+}
+
+func resolveConfigPathWithDirs(raw, exeDir, cwd string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		trimmed = "config.json"
+	}
+	if filepath.IsAbs(trimmed) {
+		return filepath.Clean(trimmed)
+	}
+	if exeDir != "" {
+		exeCandidate := filepath.Join(exeDir, trimmed)
+		if _, err := os.Stat(exeCandidate); err == nil {
+			return exeCandidate
+		}
+		if strings.EqualFold(filepath.Clean(trimmed), "config.json") {
+			return exeCandidate
+		}
+		if cwd != "" {
+			cwdCandidate := filepath.Join(cwd, trimmed)
+			if _, err := os.Stat(cwdCandidate); err == nil {
+				return cwdCandidate
+			}
+		}
+		return exeCandidate
+	}
+	if cwd != "" {
+		return filepath.Join(cwd, trimmed)
+	}
+	return trimmed
+}
+
+func resolveConfigPath(raw string) string {
+	cwd, _ := os.Getwd()
+	return resolveConfigPathWithDirs(raw, executableDir(), cwd)
 }
 
 func webviewDataPath() string {

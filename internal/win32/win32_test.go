@@ -54,6 +54,17 @@ func TestAutoStartRegistryHelpers(t *testing.T) {
 		t.Fatalf("enable auto-start failed: %v", err)
 	}
 
+	k, err := registry.OpenKey(registry.CURRENT_USER, testSubKey, registry.QUERY_VALUE)
+	if err != nil {
+		t.Fatalf("failed to inspect written registry key: %v", err)
+	}
+	rawVal, _, valErr := k.GetStringValue(DefaultAutoStartValueName)
+	_ = k.Close()
+	wantQuoted := `"` + exePath + `"`
+	if valErr != nil || rawVal != wantQuoted {
+		t.Fatalf("expected quoted autostart value %q, got %q (err=%v)", wantQuoted, rawVal, valErr)
+	}
+
 	enabled, err = isAutoStartEnabledAtKey(registry.CURRENT_USER, testSubKey, DefaultAutoStartValueName)
 	if err != nil || !enabled {
 		t.Fatalf("expected enabled=true after set, got enabled=%v err=%v", enabled, err)

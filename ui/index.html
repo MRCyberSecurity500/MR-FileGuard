@@ -6,17 +6,19 @@
   <title>MR FileGuard — درع حماية وتشفير الملفات</title>
   <style>
     :root {
-      --bg-base: #070b12;
-      --bg-panel: #0d1422;
-      --bg-card: #111a2c;
-      --bg-card-hover: #152138;
-      --border-hud: rgba(56, 189, 248, 0.18);
-      --border-gold: rgba(245, 158, 11, 0.38);
-      --cyan: #38bdf8;
-      --cyan-dim: rgba(56, 189, 248, 0.12);
-      --gold: #f59e0b;
-      --gold-soft: #fbbf24;
-      --gold-dim: rgba(245, 158, 11, 0.12);
+      --bg-void: #05080f;
+      --bg-panel: #090e18;
+      --bg-card: #0d1524;
+      --bg-elevated: #111c30;
+      --bg-input: #070b14;
+      --border-cyan: rgba(34, 211, 238, 0.22);
+      --border-gold: rgba(212, 175, 55, 0.42);
+      --cyan: #22d3ee;
+      --cyan-soft: #38bdf8;
+      --cyan-dim: rgba(34, 211, 238, 0.11);
+      --gold: #d4af37;
+      --gold-bright: #fbbf24;
+      --gold-dim: rgba(212, 175, 55, 0.14);
       --emerald: #10b981;
       --emerald-dim: rgba(16, 185, 129, 0.14);
       --danger: #f43f5e;
@@ -24,8 +26,8 @@
       --text-main: #e2e8f0;
       --text-muted: #94a3b8;
       --text-dim: #64748b;
-      --radius: 14px;
-      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      --radius: 13px;
+      --shadow-hud: 0 10px 26px rgba(0, 0, 0, 0.48);
     }
 
     * {
@@ -36,85 +38,82 @@
 
     body {
       font-family: "Segoe UI", "Tahoma", system-ui, sans-serif;
-      background:
-        radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.08), transparent 36%),
-        radial-gradient(circle at 88% 15%, rgba(245, 158, 11, 0.08), transparent 34%),
-        linear-gradient(180deg, #070b12 0%, #090f1a 100%);
+      background-color: var(--bg-void);
+      background-image:
+        linear-gradient(rgba(34, 211, 238, 0.028) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(34, 211, 238, 0.028) 1px, transparent 1px);
+      background-size: 32px 32px;
       color: var(--text-main);
       min-height: 100vh;
       overflow-x: hidden;
       user-select: none;
     }
 
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0;
-      background-image:
-        linear-gradient(rgba(56, 189, 248, 0.025) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(56, 189, 248, 0.025) 1px, transparent 1px);
-      background-size: 32px 32px;
-      pointer-events: none;
-      z-index: 0;
+    /* Pause all GPU/CPU animations automatically when hidden/minimized to tray */
+    body.is-hidden *,
+    body.is-hidden *::before,
+    body.is-hidden *::after {
+      animation-play-state: paused !important;
+      transition: none !important;
     }
 
     .app-shell {
-      position: relative;
-      z-index: 1;
       display: grid;
-      grid-template-columns: 260px 1fr;
+      grid-template-columns: 262px 1fr;
       min-height: 100vh;
     }
 
+    /* Sidebar (Zero backdrop-filter bloat) */
     .sidebar {
-      background: rgba(11, 17, 29, 0.94);
-      border-left: 1px solid var(--border-hud);
-      padding: 22px 16px;
+      background: rgba(8, 13, 23, 0.98);
+      border-left: 1px solid var(--border-cyan);
+      padding: 20px 15px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      backdrop-filter: blur(12px);
+      box-shadow: -4px 0 24px rgba(0, 0, 0, 0.45);
     }
 
     .brand {
       display: flex;
       align-items: center;
       gap: 12px;
-      padding: 10px 10px 18px;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.1);
-      margin-bottom: 18px;
+      padding: 8px 8px 16px;
+      border-bottom: 1px solid rgba(34, 211, 238, 0.14);
+      margin-bottom: 16px;
     }
 
     .brand-icon {
       width: 42px;
       height: 42px;
       border-radius: 11px;
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(245, 158, 11, 0.2));
+      background: linear-gradient(135deg, rgba(34, 211, 238, 0.18), rgba(212, 175, 55, 0.22));
       border: 1px solid var(--border-gold);
       display: grid;
       place-items: center;
       color: var(--cyan);
-      box-shadow: 0 0 18px rgba(56, 189, 248, 0.18);
+      box-shadow: 0 0 14px rgba(34, 211, 238, 0.16);
       flex-shrink: 0;
     }
 
     .brand h1 {
       font-size: 1.08rem;
       font-weight: 700;
-      letter-spacing: 0.3px;
+      letter-spacing: 0.4px;
       color: #f8fafc;
     }
 
     .brand p {
       font-size: 0.72rem;
-      color: var(--gold-soft);
+      color: var(--gold-bright);
       margin-top: 2px;
+      font-family: Consolas, monospace;
     }
 
     .nav-list {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
     }
 
     .nav-btn {
@@ -122,30 +121,31 @@
       display: flex;
       align-items: center;
       gap: 11px;
-      padding: 12px 14px;
-      border-radius: 11px;
+      padding: 11px 13px;
+      border-radius: 10px;
       border: 1px solid transparent;
       background: transparent;
       color: var(--text-muted);
       font-family: inherit;
-      font-size: 0.92rem;
+      font-size: 0.91rem;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.18s ease;
+      transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
       text-align: right;
     }
 
     .nav-btn:hover {
-      background: rgba(56, 189, 248, 0.07);
-      color: var(--text-main);
-      border-color: rgba(56, 189, 248, 0.14);
+      background: rgba(34, 211, 238, 0.08);
+      color: #f8fafc;
+      border-color: rgba(34, 211, 238, 0.18);
+      transform: translateX(-2px);
     }
 
     .nav-btn.active {
-      background: linear-gradient(90deg, rgba(56, 189, 248, 0.16), rgba(245, 158, 11, 0.08));
+      background: linear-gradient(90deg, rgba(34, 211, 238, 0.15), rgba(212, 175, 55, 0.1));
       color: #f8fafc;
-      border-color: var(--border-hud);
-      box-shadow: inset 3px 0 0 var(--gold);
+      border-color: var(--border-cyan);
+      box-shadow: inset 3px 0 0 var(--gold-bright);
     }
 
     .nav-badge {
@@ -153,19 +153,21 @@
       font-size: 0.72rem;
       padding: 2px 8px;
       border-radius: 999px;
-      background: rgba(148, 163, 184, 0.12);
-      color: var(--text-main);
+      background: rgba(34, 211, 238, 0.14);
+      color: var(--cyan);
+      border: 1px solid rgba(34, 211, 238, 0.22);
       font-family: Consolas, monospace;
     }
 
     .sidebar-footer {
-      border-top: 1px solid rgba(148, 163, 184, 0.1);
-      padding-top: 16px;
+      border-top: 1px solid rgba(34, 211, 238, 0.14);
+      padding-top: 14px;
       display: flex;
       flex-direction: column;
       gap: 10px;
     }
 
+    /* Live Radar Pulse */
     .status-pill {
       display: flex;
       align-items: center;
@@ -173,36 +175,105 @@
       padding: 10px 12px;
       border-radius: 10px;
       background: var(--bg-card);
-      border: 1px solid var(--border-hud);
+      border: 1px solid var(--border-cyan);
       font-size: 0.84rem;
     }
 
-    .status-dot-wrap {
+    .radar-wrap {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       font-weight: 700;
     }
 
-    .dot {
-      width: 9px;
-      height: 9px;
+    .radar-beacon {
+      position: relative;
+      width: 14px;
+      height: 14px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .radar-core {
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
       background: var(--emerald);
-      box-shadow: 0 0 10px var(--emerald);
+      transition: transform 0.2s ease, opacity 0.2s ease;
     }
 
-    .dot.paused {
+    .radar-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1.5px solid var(--cyan);
+      opacity: 0;
+      will-change: transform, opacity;
+      animation: radarPulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    .radar-beacon.state-capturing .radar-core {
+      background: var(--gold-bright);
+      transform: scale(1.15);
+    }
+
+    .radar-beacon.state-capturing .radar-ring {
+      border-color: var(--gold-bright);
+      animation: radarPulse 0.85s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    .radar-beacon.state-paused .radar-core {
       background: var(--gold);
-      box-shadow: 0 0 10px var(--gold);
+      opacity: 0.85;
     }
 
+    .radar-beacon.state-paused .radar-ring {
+      animation: none;
+      opacity: 0;
+    }
+
+    @keyframes radarPulse {
+      0% {
+        transform: scale(0.65);
+        opacity: 0.88;
+      }
+      100% {
+        transform: scale(2.25);
+        opacity: 0;
+      }
+    }
+
+    .hud-live-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: rgba(13, 21, 36, 0.95);
+      border: 1px solid var(--border-cyan);
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--cyan);
+    }
+
+    .hud-live-chip.state-capturing {
+      border-color: var(--border-gold);
+      color: var(--gold-bright);
+    }
+
+    .hud-live-chip.state-paused {
+      border-color: rgba(212, 175, 55, 0.3);
+      color: var(--gold);
+    }
+
+    /* Main Workspace */
     .main {
-      padding: 24px 28px;
+      padding: 22px 26px;
       display: flex;
       flex-direction: column;
-      gap: 20px;
-      max-width: 1200px;
+      gap: 18px;
+      max-width: 1220px;
       width: 100%;
     }
 
@@ -212,15 +283,15 @@
       align-items: center;
       justify-content: space-between;
       gap: 14px;
-      padding: 16px 20px;
-      background: rgba(13, 20, 34, 0.85);
-      border: 1px solid var(--border-hud);
+      padding: 15px 18px;
+      background: rgba(11, 17, 30, 0.96);
+      border: 1px solid var(--border-cyan);
       border-radius: var(--radius);
-      box-shadow: var(--shadow);
+      box-shadow: var(--shadow-hud);
     }
 
     .topbar-title h2 {
-      font-size: 1.25rem;
+      font-size: 1.2rem;
       font-weight: 700;
       color: #f8fafc;
     }
@@ -228,7 +299,7 @@
     .topbar-title span {
       display: block;
       margin-top: 3px;
-      font-size: 0.82rem;
+      font-size: 0.81rem;
       color: var(--text-muted);
     }
 
@@ -236,41 +307,74 @@
       display: flex;
       align-items: center;
       gap: 10px;
+      flex-wrap: wrap;
     }
 
     .tab-panel {
       display: none;
       flex-direction: column;
-      gap: 18px;
-      animation: fadeIn 0.2s ease;
+      gap: 16px;
     }
 
     .tab-panel.active {
       display: flex;
+      animation: tabReveal 0.18s ease-out;
     }
 
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(4px); }
-      to { opacity: 1; transform: translateY(0); }
+    @keyframes tabReveal {
+      from {
+        opacity: 0;
+        transform: translateY(5px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
     }
 
     .grid-2 {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
-      gap: 18px;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
     }
 
     .hud-card {
       position: relative;
       background: var(--bg-card);
-      border: 1px solid var(--border-hud);
+      border: 1px solid var(--border-cyan);
       border-radius: var(--radius);
-      padding: 20px;
-      box-shadow: var(--shadow);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-hud);
     }
 
     .hud-card.gold-accent {
       border-color: var(--border-gold);
+    }
+
+    /* Minimal static Cyber-HUD corner accents (zero GPU blur cost) */
+    .hud-card::before,
+    .hud-card::after {
+      content: "";
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      pointer-events: none;
+    }
+
+    .hud-card::before {
+      top: -1px;
+      right: -1px;
+      border-top: 2px solid var(--cyan);
+      border-right: 2px solid var(--cyan);
+      border-top-right-radius: 6px;
+    }
+
+    .hud-card::after {
+      bottom: -1px;
+      left: -1px;
+      border-bottom: 2px solid var(--gold);
+      border-left: 2px solid var(--gold);
+      border-bottom-left-radius: 6px;
     }
 
     .hud-card-header {
@@ -278,11 +382,11 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
 
     .hud-card-title {
-      font-size: 1rem;
+      font-size: 0.98rem;
       font-weight: 700;
       color: #f8fafc;
       display: flex;
@@ -291,107 +395,239 @@
     }
 
     .hud-desc {
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       color: var(--text-muted);
-      line-height: 1.6;
-      margin-bottom: 16px;
+      line-height: 1.62;
+      margin-bottom: 14px;
     }
 
+    /* Buttons (GPU transform & opacity only) */
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      padding: 10px 16px;
-      border-radius: 10px;
+      padding: 9px 15px;
+      border-radius: 9px;
       border: 1px solid transparent;
       font-family: inherit;
-      font-size: 0.88rem;
+      font-size: 0.87rem;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.16s ease;
+      transition: transform 0.14s ease, opacity 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
       white-space: nowrap;
     }
 
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      opacity: 0.95;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
     .btn:disabled {
-      opacity: 0.45;
+      opacity: 0.42;
       cursor: not-allowed;
     }
 
     .btn-primary {
       background: linear-gradient(135deg, #0284c7, #0ea5e9);
       color: #fff;
-      box-shadow: 0 4px 16px rgba(14, 165, 233, 0.28);
-    }
-
-    .btn-primary:hover:not(:disabled) {
-      filter: brightness(1.08);
-      transform: translateY(-1px);
+      border-color: rgba(56, 189, 248, 0.35);
     }
 
     .btn-gold {
-      background: linear-gradient(135deg, #d97706, #f59e0b);
-      color: #090d16;
+      background: linear-gradient(135deg, #ca8a04, #f59e0b);
+      color: #070b12;
       font-weight: 700;
-      box-shadow: 0 4px 16px rgba(245, 158, 11, 0.24);
-    }
-
-    .btn-gold:hover:not(:disabled) {
-      filter: brightness(1.07);
-      transform: translateY(-1px);
+      border-color: rgba(251, 191, 36, 0.45);
     }
 
     .btn-emerald {
       background: var(--emerald-dim);
       color: #34d399;
-      border-color: rgba(16, 185, 129, 0.35);
-    }
-
-    .btn-emerald:hover:not(:disabled) {
-      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(16, 185, 129, 0.36);
     }
 
     .btn-ghost {
       background: rgba(148, 163, 184, 0.08);
       color: var(--text-main);
-      border-color: rgba(148, 163, 184, 0.2);
+      border-color: rgba(148, 163, 184, 0.22);
     }
 
     .btn-ghost:hover:not(:disabled) {
-      background: rgba(56, 189, 248, 0.12);
-      border-color: var(--border-hud);
+      background: rgba(34, 211, 238, 0.12);
+      border-color: var(--border-cyan);
     }
 
     .btn-danger {
       background: var(--danger-dim);
       color: #fb7185;
-      border-color: rgba(244, 63, 94, 0.3);
-    }
-
-    .btn-danger:hover:not(:disabled) {
-      background: rgba(244, 63, 94, 0.22);
+      border-color: rgba(244, 63, 94, 0.34);
     }
 
     .btn-sm {
       padding: 6px 11px;
-      font-size: 0.8rem;
+      font-size: 0.79rem;
       border-radius: 8px;
     }
 
+    /* Stats Strip */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 12px;
+    }
+
+    .stat-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-cyan);
+      border-radius: 11px;
+      padding: 13px 15px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .stat-box::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 3px;
+      height: 100%;
+      background: var(--cyan);
+      opacity: 0.75;
+    }
+
+    .stat-box.gold::after {
+      background: var(--gold-bright);
+    }
+
+    .stat-box.emerald::after {
+      background: var(--emerald);
+    }
+
+    .stat-label {
+      font-size: 0.77rem;
+      color: var(--text-muted);
+    }
+
+    .stat-value {
+      margin-top: 5px;
+      font-size: 1.38rem;
+      font-weight: 700;
+      font-family: Consolas, monospace;
+      color: #f8fafc;
+    }
+
+    /* Live Activity Stream */
+    .activity-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-cyan);
+      border-radius: var(--radius);
+      padding: 15px 18px;
+      box-shadow: var(--shadow-hud);
+    }
+
+    .activity-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .activity-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 12px;
+      border-radius: 9px;
+      background: rgba(7, 11, 20, 0.92);
+      border: 1px solid rgba(34, 211, 238, 0.12);
+      will-change: transform, opacity;
+      animation: activitySlideIn 0.22s ease-out;
+    }
+
+    @keyframes activitySlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(-6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .activity-main {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .activity-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font-size: 0.85rem;
+      flex-shrink: 0;
+      background: var(--cyan-dim);
+      border: 1px solid rgba(34, 211, 238, 0.24);
+    }
+
+    .activity-item.kind-backup .activity-icon {
+      background: var(--gold-dim);
+      border-color: var(--border-gold);
+    }
+
+    .activity-item.kind-restore .activity-icon {
+      background: var(--emerald-dim);
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .activity-title {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .activity-detail {
+      font-size: 0.77rem;
+      color: var(--cyan);
+      font-family: Consolas, monospace;
+      margin-right: 6px;
+      direction: ltr;
+      unicode-bidi: plaintext;
+    }
+
+    .activity-time {
+      font-family: Consolas, monospace;
+      font-size: 0.76rem;
+      color: var(--text-dim);
+      flex-shrink: 0;
+    }
+
+    /* Form Controls */
     .path-box {
       display: flex;
       align-items: center;
       gap: 10px;
-      background: #090e18;
-      border: 1px solid rgba(148, 163, 184, 0.18);
-      border-radius: 10px;
-      padding: 10px 12px;
+      background: var(--bg-input);
+      border: 1px solid rgba(34, 211, 238, 0.18);
+      border-radius: 9px;
+      padding: 9px 12px;
       margin-bottom: 12px;
     }
 
     .path-text {
       font-family: Consolas, "Courier New", monospace;
-      font-size: 0.84rem;
+      font-size: 0.83rem;
       color: var(--cyan);
       direction: ltr;
       text-align: left;
@@ -406,8 +642,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
-      margin-top: 12px;
+      gap: 14px;
+      margin-top: 11px;
     }
 
     .range-wrap {
@@ -419,21 +655,21 @@
 
     input[type="range"] {
       flex: 1;
-      accent-color: var(--gold);
+      accent-color: var(--gold-bright);
       cursor: pointer;
     }
 
     input[type="number"],
     input[type="text"] {
-      background: #090e18;
-      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: var(--bg-input);
+      border: 1px solid rgba(148, 163, 184, 0.24);
       color: var(--text-main);
       border-radius: 9px;
       padding: 8px 12px;
       font-family: inherit;
-      font-size: 0.88rem;
+      font-size: 0.87rem;
       outline: none;
-      transition: border-color 0.15s;
+      transition: border-color 0.15s ease;
     }
 
     input[type="number"]:focus,
@@ -453,11 +689,11 @@
       align-items: center;
       justify-content: space-between;
       gap: 14px;
-      margin-top: 16px;
-      padding: 12px 14px;
+      margin-top: 14px;
+      padding: 11px 13px;
       border-radius: 10px;
-      background: #090e18;
-      border: 1px solid rgba(56, 189, 248, 0.18);
+      background: var(--bg-input);
+      border: 1px solid rgba(34, 211, 238, 0.18);
     }
 
     .switch-label {
@@ -467,12 +703,12 @@
     }
 
     .switch-label strong {
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       color: #f8fafc;
     }
 
     .switch-label span {
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       color: var(--text-muted);
     }
 
@@ -496,7 +732,7 @@
       inset: 0;
       background-color: #1e293b;
       border: 1px solid rgba(148, 163, 184, 0.3);
-      transition: 0.2s;
+      transition: background-color 0.18s ease, border-color 0.18s ease;
       border-radius: 999px;
     }
 
@@ -508,13 +744,13 @@
       left: 3px;
       bottom: 3px;
       background-color: #cbd5e1;
-      transition: 0.2s;
+      transition: transform 0.18s ease;
       border-radius: 50%;
     }
 
     .switch input:checked + .slider {
       background: linear-gradient(135deg, #0284c7, #10b981);
-      border-color: rgba(56, 189, 248, 0.5);
+      border-color: rgba(34, 211, 238, 0.55);
     }
 
     .switch input:checked + .slider::before {
@@ -522,32 +758,7 @@
       background-color: #fff;
     }
 
-    .stats-row {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 14px;
-    }
-
-    .stat-box {
-      background: rgba(13, 20, 34, 0.9);
-      border: 1px solid var(--border-hud);
-      border-radius: 12px;
-      padding: 14px 16px;
-    }
-
-    .stat-label {
-      font-size: 0.78rem;
-      color: var(--text-muted);
-    }
-
-    .stat-value {
-      margin-top: 6px;
-      font-size: 1.35rem;
-      font-weight: 700;
-      font-family: Consolas, monospace;
-      color: #f8fafc;
-    }
-
+    /* Search Toolbar & Filter Chips */
     .toolbar {
       display: flex;
       flex-wrap: wrap;
@@ -556,37 +767,101 @@
       gap: 12px;
     }
 
-    .search-box {
+    .search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 8px;
       flex: 1;
-      min-width: 220px;
-      max-width: 380px;
+      min-width: 240px;
+      max-width: 460px;
     }
 
+    .search-box {
+      width: 100%;
+      padding-left: 34px !important;
+    }
+
+    .search-clear {
+      position: absolute;
+      left: 8px;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 1rem;
+      line-height: 1;
+      padding: 4px;
+      display: none;
+    }
+
+    .search-clear.visible {
+      display: inline-block;
+    }
+
+    .filter-pills {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill-btn {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(13, 21, 36, 0.9);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+
+    .pill-btn.active {
+      border-color: var(--border-cyan);
+      background: var(--cyan-dim);
+      color: var(--cyan);
+    }
+
+    .filter-meta {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-family: Consolas, monospace;
+    }
+
+    /* Tables (Virtualized paint via content-visibility) */
     .table-wrap {
       overflow-x: auto;
       border-radius: var(--radius);
-      border: 1px solid var(--border-hud);
+      border: 1px solid var(--border-cyan);
       background: var(--bg-card);
     }
 
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
     }
 
     th {
       text-align: right;
-      padding: 13px 14px;
-      background: rgba(9, 14, 24, 0.9);
+      padding: 12px 14px;
+      background: rgba(6, 10, 18, 0.96);
       color: var(--text-muted);
       font-weight: 600;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      border-bottom: 1px solid rgba(34, 211, 238, 0.16);
       white-space: nowrap;
     }
 
+    tbody tr {
+      content-visibility: auto;
+      contain-intrinsic-size: 54px;
+    }
+
     td {
-      padding: 13px 14px;
+      padding: 12px 14px;
       border-bottom: 1px solid rgba(148, 163, 184, 0.08);
       vertical-align: middle;
     }
@@ -596,7 +871,7 @@
     }
 
     tr:hover td {
-      background: rgba(56, 189, 248, 0.04);
+      background: rgba(34, 211, 238, 0.045);
     }
 
     .mono {
@@ -606,12 +881,27 @@
       unicode-bidi: plaintext;
     }
 
+    .path-cell {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      max-width: 320px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     .file-name-cell {
       font-weight: 700;
       color: #f8fafc;
       display: flex;
       align-items: center;
       gap: 8px;
+    }
+
+    .sub-archive-name {
+      font-size: 0.73rem;
+      color: var(--text-dim);
+      margin-top: 2px;
     }
 
     .tag {
@@ -629,7 +919,7 @@
 
     .tag-warn {
       background: var(--gold-dim);
-      color: var(--gold-soft);
+      color: var(--gold-bright);
     }
 
     .tag-cyan {
@@ -638,8 +928,9 @@
     }
 
     .tag-missing {
-      background: var(--danger-dim);
+      background: linear-gradient(135deg, rgba(244, 63, 94, 0.18), rgba(245, 158, 11, 0.14));
       color: #fb7185;
+      border: 1px solid rgba(251, 113, 133, 0.36);
     }
 
     .actions-cell {
@@ -650,24 +941,24 @@
     }
 
     .empty-state {
-      padding: 42px 20px;
+      padding: 34px 20px;
       text-align: center;
       color: var(--text-muted);
-      font-size: 0.92rem;
+      font-size: 0.9rem;
     }
 
     /* Developer & Contact Cards */
     .dev-hero {
-      background: linear-gradient(135deg, rgba(17, 26, 44, 0.96), rgba(13, 20, 34, 0.98));
+      background: linear-gradient(135deg, rgba(13, 21, 36, 0.98), rgba(9, 14, 24, 0.98));
       border: 1px solid var(--border-gold);
       border-radius: var(--radius);
-      padding: 22px 24px;
+      padding: 20px 22px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      box-shadow: 0 12px 34px rgba(245, 158, 11, 0.1);
+      box-shadow: var(--shadow-hud);
     }
 
     .dev-info {
@@ -677,28 +968,28 @@
     }
 
     .dev-avatar {
-      width: 56px;
-      height: 56px;
+      width: 54px;
+      height: 54px;
       border-radius: 14px;
-      background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(56, 189, 248, 0.2));
+      background: linear-gradient(135deg, rgba(212, 175, 55, 0.24), rgba(34, 211, 238, 0.2));
       border: 1px solid var(--border-gold);
       display: grid;
       place-items: center;
       font-size: 1.5rem;
-      color: var(--gold-soft);
+      color: var(--gold-bright);
       flex-shrink: 0;
     }
 
     .contact-card {
       background: var(--bg-card);
-      border: 1px solid var(--border-hud);
+      border: 1px solid var(--border-cyan);
       border-radius: var(--radius);
       padding: 18px 20px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       gap: 14px;
-      transition: border-color 0.18s ease, transform 0.18s ease;
+      transition: transform 0.16s ease, border-color 0.16s ease;
     }
 
     .contact-card:hover {
@@ -710,10 +1001,10 @@
       font-family: Consolas, monospace;
       font-size: 0.85rem;
       color: var(--cyan);
-      background: #090e18;
+      background: var(--bg-input);
       padding: 9px 12px;
       border-radius: 9px;
-      border: 1px solid rgba(148, 163, 184, 0.14);
+      border: 1px solid rgba(148, 163, 184, 0.16);
       direction: ltr;
       text-align: left;
       word-break: break-all;
@@ -726,7 +1017,7 @@
       gap: 10px;
     }
 
-    /* Toast & Modals */
+    /* Toast & Modals (Zero backdrop-filter blur) */
     .toast-container {
       position: fixed;
       bottom: 20px;
@@ -738,24 +1029,23 @@
     }
 
     .toast {
-      padding: 11px 16px;
+      padding: 10px 15px;
       border-radius: 10px;
-      background: #10192b;
-      border: 1px solid var(--border-hud);
+      background: rgba(11, 18, 32, 0.98);
+      border: 1px solid var(--border-cyan);
       color: #f8fafc;
-      font-size: 0.86rem;
-      box-shadow: var(--shadow);
-      animation: fadeIn 0.2s ease;
+      font-size: 0.85rem;
+      box-shadow: var(--shadow-hud);
+      animation: tabReveal 0.18s ease-out;
     }
 
-    .toast.success { border-color: rgba(16, 185, 129, 0.55); }
-    .toast.error { border-color: rgba(244, 63, 94, 0.6); color: #fecdd3; }
+    .toast.success { border-color: rgba(16, 185, 129, 0.6); }
+    .toast.error { border-color: rgba(244, 63, 94, 0.65); color: #fecdd3; }
 
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(3, 6, 12, 0.76);
-      backdrop-filter: blur(5px);
+      background: rgba(3, 6, 12, 0.86);
       display: none;
       place-items: center;
       z-index: 1000;
@@ -764,26 +1054,32 @@
 
     .modal-backdrop.open {
       display: grid;
+      animation: fadeOverlay 0.16s ease-out;
+    }
+
+    @keyframes fadeOverlay {
+      from { opacity: 0; }
+      to { opacity: 1; }
     }
 
     .modal {
       width: 100%;
       max-width: 450px;
-      background: #0f172a;
+      background: #0c1322;
       border: 1px solid var(--border-gold);
       border-radius: var(--radius);
       padding: 22px;
-      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.65);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72);
     }
 
     .modal h3 {
-      font-size: 1.08rem;
+      font-size: 1.06rem;
       margin-bottom: 10px;
       color: #f8fafc;
     }
 
     .modal p {
-      font-size: 0.88rem;
+      font-size: 0.87rem;
       color: var(--text-muted);
       line-height: 1.65;
       margin-bottom: 18px;
@@ -807,7 +1103,7 @@
       width: 100%;
       justify-content: space-between;
       padding: 13px 16px;
-      font-size: 0.92rem;
+      font-size: 0.91rem;
     }
 
     @media (max-width: 820px) {
@@ -816,7 +1112,7 @@
       }
       .sidebar {
         border-left: none;
-        border-bottom: 1px solid var(--border-hud);
+        border-bottom: 1px solid var(--border-cyan);
       }
       .nav-list {
         flex-direction: row;
@@ -841,7 +1137,7 @@
           </div>
           <div>
             <h1>MR FileGuard</h1>
-            <p>تشفير AES-256-GCM + DPAPI</p>
+            <p>AES-256-GCM + DPAPI • v1.0.1</p>
           </div>
         </div>
 
@@ -869,8 +1165,11 @@
 
       <div class="sidebar-footer">
         <div class="status-pill">
-          <div class="status-dot-wrap">
-            <span class="dot" id="sidebar-dot"></span>
+          <div class="radar-wrap">
+            <span class="radar-beacon" id="sidebar-radar">
+              <span class="radar-ring"></span>
+              <span class="radar-core"></span>
+            </span>
             <span id="sidebar-status-text">نشط (Active)</span>
           </div>
           <span class="tag tag-cyan">.mrfg</span>
@@ -888,6 +1187,13 @@
           <span id="page-subtitle">اختر مجلداً كاملاً لحمايته أو أضف ملفات محددة مع التشفير والتشغيل التلقائي</span>
         </div>
         <div class="topbar-actions">
+          <div class="hud-live-chip" id="topbar-live-chip">
+            <span class="radar-beacon" id="topbar-radar">
+              <span class="radar-ring"></span>
+              <span class="radar-core"></span>
+            </span>
+            <span id="topbar-radar-label">الحماية نشطة</span>
+          </div>
           <button class="btn btn-emerald" id="btn-top-toggle" onclick="handleToggleMonitoring()">
             ⏸ إيقاف مؤقت
           </button>
@@ -897,10 +1203,10 @@
         </div>
       </header>
 
-      <!-- TAB 1: Add File & Settings -->
+      <!-- TAB 1: Add Folder / File, Settings & Live Activity Stream -->
       <section class="tab-panel active" id="tab-add">
         <div class="stats-row">
-          <div class="stat-box">
+          <div class="stat-box emerald">
             <div class="stat-label">حالة المحرك</div>
             <div class="stat-value" id="stat-status" style="color: var(--emerald);">Active</div>
           </div>
@@ -912,13 +1218,13 @@
             <div class="stat-label">الملفات الفردية</div>
             <div class="stat-value" id="stat-watched">0</div>
           </div>
-          <div class="stat-box">
+          <div class="stat-box gold">
             <div class="stat-label">النسخ المشفرة (.mrfg)</div>
-            <div class="stat-value" id="stat-archive">0</div>
+            <div class="stat-value" id="stat-archive" style="color: var(--gold-bright);">0</div>
           </div>
-          <div class="stat-box">
+          <div class="stat-box gold">
             <div class="stat-label">الحد الأقصى للنسخ/ملف</div>
-            <div class="stat-value" id="stat-max-backups" style="color: var(--gold-soft);">10</div>
+            <div class="stat-value" id="stat-max-backups" style="color: var(--gold-bright);">10</div>
           </div>
         </div>
 
@@ -929,7 +1235,7 @@
               <span class="tag tag-ok">AES-256-GCM</span>
             </div>
             <p class="hud-desc">
-              اختر أي مجلد من جهازك لتتم مراقبة جميع ملفاته ومجلداته الفرعية تلقائياً، وحفظ نسخة مشفرة بامتداد <span class="mono" style="color: var(--gold-soft);">.mrfg</span> محمية بمفتاح Windows DPAPI قبل أي تعديل أو حذف.
+              اختر أي مجلد من جهازك لتتم مراقبة جميع ملفاته ومجلداته الفرعية تلقائياً، وحفظ نسخة مشفرة بامتداد <span class="mono" style="color: var(--gold-bright);">.mrfg</span> محمية بمفتاح Windows DPAPI قبل أي تعديل أو حذف.
             </p>
             <div style="display: flex; flex-direction: column; gap: 10px;">
               <button class="btn btn-gold" style="width: 100%; padding: 13px 18px; font-size: 0.96rem;" onclick="handlePickAndAddFolder()">
@@ -952,7 +1258,7 @@
             </div>
 
             <div class="control-row">
-              <span style="font-size: 0.86rem; color: var(--text-main);">الحد الأقصى للنسخ لكل ملف:</span>
+              <span style="font-size: 0.85rem; color: var(--text-main);">الحد الأقصى للنسخ لكل ملف:</span>
               <div class="range-wrap">
                 <input type="range" id="range-max-backups" min="1" max="100" value="10" oninput="syncMaxBackupsInputs(this.value)" onchange="handleSaveSettings()" />
                 <input type="number" id="input-max-backups" class="num-input" min="1" max="500" value="10" oninput="syncMaxBackupsInputs(this.value)" onchange="handleSaveSettings()" />
@@ -960,7 +1266,7 @@
             </div>
 
             <div class="control-row">
-              <span style="font-size: 0.86rem; color: var(--text-main);">مهلة Debounce (مللي ثانية):</span>
+              <span style="font-size: 0.85rem; color: var(--text-main);">مهلة Debounce (مللي ثانية):</span>
               <div class="range-wrap">
                 <input type="range" id="range-debounce" min="50" max="2000" step="50" value="300" oninput="syncDebounceInputs(this.value)" onchange="handleSaveSettings()" />
                 <input type="number" id="input-debounce" class="num-input" min="50" max="10000" step="50" value="300" oninput="syncDebounceInputs(this.value)" onchange="handleSaveSettings()" />
@@ -979,13 +1285,26 @@
             </div>
           </div>
         </div>
+
+        <!-- Live Activity Stream (Last 5 operations) -->
+        <div class="activity-card">
+          <div class="hud-card-header" style="margin-bottom: 4px;">
+            <div class="hud-card-title">⚡ سجل النشاط الحي (Live Activity Stream)</div>
+            <span class="tag tag-cyan">آخر 5 عمليات</span>
+          </div>
+          <div class="activity-list" id="activity-feed"></div>
+        </div>
       </section>
 
       <!-- TAB 2: Watched Folders & Files -->
       <section class="tab-panel" id="tab-watched">
         <div class="toolbar">
-          <input type="text" id="search-watched" class="search-box" placeholder="🔍 تصفية المجلدات والملفات المراقبة..." oninput="renderWatchedTable()" />
-          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <div class="search-wrap">
+            <input type="text" id="search-watched" class="search-box" placeholder="🔍 تصفية فورية للمجلدات والملفات..." oninput="onWatchedFilterInput()" />
+            <button class="search-clear" id="clear-watched" onclick="clearWatchedFilter()" title="مسح البحث">✕</button>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <span class="filter-meta" id="watched-filter-meta"></span>
             <button class="btn btn-gold" onclick="handlePickAndAddFolder()">📂 إضافة مجلد</button>
             <button class="btn btn-ghost" onclick="handlePickAndAddFile()">📄 إضافة ملف</button>
           </div>
@@ -1025,7 +1344,15 @@
       <!-- TAB 3: Backups Archive -->
       <section class="tab-panel" id="tab-archive">
         <div class="toolbar">
-          <input type="text" id="search-archive" class="search-box" placeholder="🔍 بحث سريع باسم الملف الأصلي أو الأرشيف (.mrfg)..." oninput="renderArchiveTable()" />
+          <div class="search-wrap">
+            <input type="text" id="search-archive" class="search-box" placeholder="🔍 بحث فوري باسم الملف الأصلي أو الأرشيف (.mrfg)..." oninput="onArchiveFilterInput()" />
+            <button class="search-clear" id="clear-archive" onclick="clearArchiveFilter()" title="مسح البحث">✕</button>
+          </div>
+          <div class="filter-pills">
+            <button class="pill-btn active" id="pill-all" onclick="setArchiveFilterMode('all')">الكل</button>
+            <button class="pill-btn" id="pill-restorable" onclick="setArchiveFilterMode('restorable')">القابل للاستعادة</button>
+            <span class="filter-meta" id="archive-filter-meta"></span>
+          </div>
           <div style="display: flex; gap: 10px;">
             <button class="btn btn-ghost" onclick="refreshDashboard()">🔄 تحديث</button>
             <button class="btn btn-primary" onclick="handleOpenArchiveFolder()">📁 فتح مجلد النسخ</button>
@@ -1053,7 +1380,7 @@
           <div class="dev-info">
             <div class="dev-avatar">🛡️</div>
             <div>
-              <div style="font-size: 0.78rem; color: var(--gold-soft); font-weight: 700; margin-bottom: 4px;">المطور — DEVELOPER</div>
+              <div style="font-size: 0.78rem; color: var(--gold-bright); font-weight: 700; margin-bottom: 4px;">المطور — DEVELOPER</div>
               <h3 style="font-size: 1.18rem; color: #f8fafc;">المهندس مجد رشاد (Eng. Majd Rashad)</h3>
               <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 4px;">مطور أداة MR FileGuard لحماية الملفات الحساسة وتشفير النسخ الاستباقية.</p>
             </div>
@@ -1171,6 +1498,7 @@
 
     let appState = {
       paused: false,
+      capturing: false,
       auto_start: false,
       backup_dir: "",
       archive_dir: "",
@@ -1178,11 +1506,40 @@
       debounce_ms: 300,
       watched_files: [],
       watched_dirs: [],
-      backups: []
+      backups: [],
+      activities: []
     };
 
+    let archiveFilterMode = "all";
     let pendingModalAction = null;
+    let capturePulseTimer = null;
+    let localCapturingUntil = 0;
+    let lastPushSeq = 0;
 
+    // Keyed DOM caches for zero-bloat differential patching
+    const dirRowCache = new Map();
+    const fileRowCache = new Map();
+    const archiveRowCache = new Map();
+    const activityNodeCache = new Map();
+    const counterTargets = new Map();
+    const counterFrames = new Map();
+
+    // Pause all animations & RAF loops when minimized/hidden in tray
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        document.body.classList.add("is-hidden");
+        cancelAllCounterAnimations();
+        if (capturePulseTimer) {
+          clearTimeout(capturePulseTimer);
+          capturePulseTimer = null;
+        }
+      } else {
+        document.body.classList.remove("is-hidden");
+        refreshDashboard();
+      }
+    });
+
+    // Tab navigation
     document.querySelectorAll(".nav-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const tab = btn.dataset.tab;
@@ -1190,10 +1547,77 @@
         document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
         btn.classList.add("active");
         document.getElementById("tab-" + tab).classList.add("active");
-        document.getElementById("page-title").textContent = TAB_META[tab].title;
-        document.getElementById("page-subtitle").textContent = TAB_META[tab].subtitle;
+        setTextIfChanged(document.getElementById("page-title"), TAB_META[tab].title);
+        setTextIfChanged(document.getElementById("page-subtitle"), TAB_META[tab].subtitle);
       });
     });
+
+    function setTextIfChanged(el, nextText) {
+      if (!el) return;
+      const val = String(nextText ?? "");
+      if (el.textContent !== val) {
+        el.textContent = val;
+      }
+    }
+
+    function cancelAllCounterAnimations() {
+      counterFrames.forEach((rafId, el) => {
+        cancelAnimationFrame(rafId);
+        if (counterTargets.has(el)) {
+          setTextIfChanged(el, String(counterTargets.get(el)));
+        }
+      });
+      counterFrames.clear();
+    }
+
+    function animateCounter(el, targetVal) {
+      if (!el) return;
+      const target = Math.max(0, Number(targetVal) || 0);
+      const prevTarget = counterTargets.get(el);
+      if (prevTarget === target && el.textContent === String(target)) {
+        return;
+      }
+      counterTargets.set(el, target);
+
+      if (counterFrames.has(el)) {
+        cancelAnimationFrame(counterFrames.get(el));
+        counterFrames.delete(el);
+      }
+
+      if (document.hidden || prevTarget === undefined) {
+        setTextIfChanged(el, String(target));
+        return;
+      }
+
+      const startVal = parseInt(el.textContent, 10) || 0;
+      if (startVal === target) {
+        setTextIfChanged(el, String(target));
+        return;
+      }
+
+      const duration = 340;
+      const startTime = performance.now();
+
+      const step = (now) => {
+        if (document.hidden) {
+          setTextIfChanged(el, String(target));
+          counterFrames.delete(el);
+          return;
+        }
+        const progress = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const current = Math.round(startVal + (target - startVal) * eased);
+        setTextIfChanged(el, String(current));
+        if (progress < 1) {
+          counterFrames.set(el, requestAnimationFrame(step));
+        } else {
+          setTextIfChanged(el, String(target));
+          counterFrames.delete(el);
+        }
+      };
+
+      counterFrames.set(el, requestAnimationFrame(step));
+    }
 
     function formatBytes(bytes) {
       if (!bytes || bytes <= 0) return "0 B";
@@ -1207,31 +1631,26 @@
       return (idx === 0 ? val : val.toFixed(1)) + " " + units[idx];
     }
 
-    function escapeHTML(str) {
-      return String(str || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-    }
-
     function showToast(message, type = "success") {
+      if (document.hidden) return;
       const container = document.getElementById("toast-container");
+      while (container.childElementCount >= 3) {
+        container.firstElementChild.remove();
+      }
       const el = document.createElement("div");
       el.className = "toast " + type;
       el.textContent = message;
       container.appendChild(el);
       setTimeout(() => {
-        el.remove();
-      }, 3200);
+        if (el.parentNode) el.remove();
+      }, 3000);
     }
 
     function openConfirmModal(title, message, confirmLabel, confirmClass, onConfirm) {
-      document.getElementById("modal-title").textContent = title;
-      document.getElementById("modal-message").textContent = message;
+      setTextIfChanged(document.getElementById("modal-title"), title);
+      setTextIfChanged(document.getElementById("modal-message"), message);
       const btn = document.getElementById("modal-confirm-btn");
-      btn.textContent = confirmLabel;
+      setTextIfChanged(btn, confirmLabel);
       btn.className = "btn " + confirmClass;
       pendingModalAction = onConfirm;
       btn.onclick = async () => {
@@ -1274,39 +1693,351 @@
     }
 
     function syncMaxBackupsInputs(val) {
-      document.getElementById("range-max-backups").value = val;
-      document.getElementById("input-max-backups").value = val;
+      const r = document.getElementById("range-max-backups");
+      const n = document.getElementById("input-max-backups");
+      if (r.value !== String(val)) r.value = val;
+      if (n.value !== String(val)) n.value = val;
     }
 
     function syncDebounceInputs(val) {
-      document.getElementById("range-debounce").value = val;
-      document.getElementById("input-debounce").value = val;
+      const r = document.getElementById("range-debounce");
+      const n = document.getElementById("input-debounce");
+      if (r.value !== String(val)) r.value = val;
+      if (n.value !== String(val)) n.value = val;
+    }
+
+    function triggerLocalCapturePulse() {
+      if (appState.paused || document.hidden) return;
+      localCapturingUntil = Date.now() + 1700;
+      updateStatusUI();
+      if (capturePulseTimer) clearTimeout(capturePulseTimer);
+      capturePulseTimer = setTimeout(() => {
+        capturePulseTimer = null;
+        updateStatusUI();
+      }, 1750);
     }
 
     function updateStatusUI() {
       const paused = !!appState.paused;
-      const dot = document.getElementById("sidebar-dot");
+      const capturing = !paused && (!!appState.capturing || Date.now() < localCapturingUntil);
+
+      const sideRadar = document.getElementById("sidebar-radar");
+      const topRadar = document.getElementById("topbar-radar");
+      const topChip = document.getElementById("topbar-live-chip");
+      const topLabel = document.getElementById("topbar-radar-label");
       const sideText = document.getElementById("sidebar-status-text");
       const statStatus = document.getElementById("stat-status");
       const sideBtn = document.getElementById("btn-sidebar-toggle");
       const topBtn = document.getElementById("btn-top-toggle");
 
       if (paused) {
-        dot.classList.add("paused");
-        sideText.textContent = "متوقف مؤقتاً (Paused)";
-        statStatus.textContent = "Paused";
-        statStatus.style.color = "var(--gold-soft)";
-        sideBtn.textContent = "▶ استئناف المراقبة";
-        topBtn.textContent = "▶ استئناف المراقبة";
+        sideRadar.className = "radar-beacon state-paused";
+        topRadar.className = "radar-beacon state-paused";
+        topChip.className = "hud-live-chip state-paused";
+        setTextIfChanged(topLabel, "الحماية متوقفة");
+        setTextIfChanged(sideText, "متوقف مؤقتاً (Paused)");
+        setTextIfChanged(statStatus, "Paused");
+        statStatus.style.color = "var(--gold)";
+        setTextIfChanged(sideBtn, "▶ استئناف المراقبة");
+        setTextIfChanged(topBtn, "▶ استئناف المراقبة");
         topBtn.className = "btn btn-gold";
+        return;
+      }
+
+      if (capturing) {
+        sideRadar.className = "radar-beacon state-capturing";
+        topRadar.className = "radar-beacon state-capturing";
+        topChip.className = "hud-live-chip state-capturing";
+        setTextIfChanged(topLabel, "جاري التقاط وتشفير نسخة...");
+        setTextIfChanged(sideText, "يلتقط نسخة (.mrfg)");
+        setTextIfChanged(statStatus, "Capturing");
+        statStatus.style.color = "var(--gold-bright)";
       } else {
-        dot.classList.remove("paused");
-        sideText.textContent = "نشط (Active)";
-        statStatus.textContent = "Active";
+        sideRadar.className = "radar-beacon state-active";
+        topRadar.className = "radar-beacon state-active";
+        topChip.className = "hud-live-chip";
+        setTextIfChanged(topLabel, "الرادار نشط");
+        setTextIfChanged(sideText, "نشط (Active)");
+        setTextIfChanged(statStatus, "Active");
         statStatus.style.color = "var(--emerald)";
-        sideBtn.textContent = "⏸ إيقاف مؤقت";
-        topBtn.textContent = "⏸ إيقاف مؤقت";
-        topBtn.className = "btn btn-emerald";
+      }
+
+      setTextIfChanged(sideBtn, "⏸ إيقاف مؤقت");
+      setTextIfChanged(topBtn, "⏸ إيقاف مؤقت");
+      topBtn.className = "btn btn-emerald";
+    }
+
+    // Generic differential table patcher (no innerHTML rebuilds on refreshes)
+    function patchTableRows(tbody, cacheMap, items, keyFn, createRowFn, updateRowFn, emptyColSpan, emptyText) {
+      if (items.length === 0) {
+        let emptyRow = tbody.querySelector("tr[data-empty='1']");
+        if (!emptyRow) {
+          tbody.textContent = "";
+          emptyRow = document.createElement("tr");
+          emptyRow.dataset.empty = "1";
+          const td = document.createElement("td");
+          td.colSpan = emptyColSpan;
+          td.className = "empty-state";
+          emptyRow.appendChild(td);
+          tbody.appendChild(emptyRow);
+        }
+        setTextIfChanged(emptyRow.firstElementChild, emptyText);
+        return;
+      }
+
+      const oldEmpty = tbody.querySelector("tr[data-empty='1']");
+      if (oldEmpty) oldEmpty.remove();
+
+      const activeKeys = new Set();
+      const orderedRows = new Array(items.length);
+
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const key = keyFn(item);
+        activeKeys.add(key);
+
+        let tr = cacheMap.get(key);
+        if (!tr) {
+          tr = createRowFn(item);
+          tr.dataset.rowKey = key;
+          cacheMap.set(key, tr);
+        }
+        updateRowFn(tr, item);
+        orderedRows[i] = tr;
+      }
+
+      // Remove rows no longer visible/present
+      for (const [k, existingTr] of cacheMap.entries()) {
+        if (!activeKeys.has(k)) {
+          if (existingTr.parentNode === tbody) {
+            existingTr.remove();
+          }
+        }
+      }
+
+      // Remove stray DOM children not in orderedRows
+      const currentChildren = Array.from(tbody.children);
+      for (const child of currentChildren) {
+        if (!activeKeys.has(child.dataset.rowKey)) {
+          child.remove();
+        }
+      }
+
+      // Reconcile order minimally
+      for (let i = 0; i < orderedRows.length; i++) {
+        const desired = orderedRows[i];
+        const currentAtPos = tbody.children[i];
+        if (currentAtPos !== desired) {
+          tbody.insertBefore(desired, currentAtPos || null);
+        }
+      }
+    }
+
+    function createDirRow() {
+      const tr = document.createElement("tr");
+
+      const tdName = document.createElement("td");
+      const nameWrap = document.createElement("div");
+      nameWrap.className = "file-name-cell";
+      const iconSpan = document.createElement("span");
+      iconSpan.textContent = "📁";
+      const textSpan = document.createElement("span");
+      nameWrap.append(iconSpan, textSpan);
+      tdName.appendChild(nameWrap);
+
+      const tdPath = document.createElement("td");
+      tdPath.className = "mono path-cell";
+
+      const tdFiles = document.createElement("td");
+      const filesTag = document.createElement("span");
+      tdFiles.appendChild(filesTag);
+
+      const tdBackups = document.createElement("td");
+      const backupsTag = document.createElement("span");
+      backupsTag.className = "tag tag-warn";
+      tdBackups.appendChild(backupsTag);
+
+      const tdActions = document.createElement("td");
+      const actionsWrap = document.createElement("div");
+      actionsWrap.className = "actions-cell";
+
+      const openBtn = document.createElement("button");
+      openBtn.className = "btn btn-ghost btn-sm";
+      openBtn.textContent = "فتح المجلد";
+      openBtn.addEventListener("click", () => handleOpenFolderPath(tr._itemPath));
+
+      const removeBtn = document.createElement("button");
+      removeBtn.className = "btn btn-danger btn-sm";
+      removeBtn.textContent = "إزالة من المراقبة";
+      removeBtn.addEventListener("click", () => confirmRemoveWatchedDir(tr._itemPath));
+
+      actionsWrap.append(openBtn, removeBtn);
+      tdActions.appendChild(actionsWrap);
+
+      tr.append(tdName, tdPath, tdFiles, tdBackups, tdActions);
+      tr._refs = { textSpan, tdPath, filesTag, backupsTag };
+      return tr;
+    }
+
+    function updateDirRow(tr, item) {
+      tr._itemPath = item.path;
+      const r = tr._refs;
+      setTextIfChanged(r.textSpan, item.name);
+      setTextIfChanged(r.tdPath, item.path);
+      if (r.tdPath.title !== item.path) r.tdPath.title = item.path;
+
+      const exists = !!item.exists && item.status !== "missing";
+      if (exists) {
+        r.filesTag.className = "tag tag-ok";
+        setTextIfChanged(r.filesTag, (item.file_count || 0) + " ملف");
+      } else {
+        r.filesTag.className = "tag tag-missing";
+        setTextIfChanged(r.filesTag, "مفقود — بانتظار الاستعادة");
+      }
+      setTextIfChanged(r.backupsTag, (item.backup_count || 0) + " نسخة");
+    }
+
+    function createFileRow() {
+      const tr = document.createElement("tr");
+
+      const tdName = document.createElement("td");
+      const nameWrap = document.createElement("div");
+      nameWrap.className = "file-name-cell";
+      const iconSpan = document.createElement("span");
+      iconSpan.textContent = "📄";
+      const textSpan = document.createElement("span");
+      nameWrap.append(iconSpan, textSpan);
+      tdName.appendChild(nameWrap);
+
+      const tdPath = document.createElement("td");
+      tdPath.className = "mono path-cell";
+
+      const tdSize = document.createElement("td");
+      const sizeTag = document.createElement("span");
+      tdSize.appendChild(sizeTag);
+
+      const tdBackups = document.createElement("td");
+      const backupsTag = document.createElement("span");
+      backupsTag.className = "tag tag-warn";
+      tdBackups.appendChild(backupsTag);
+
+      const tdActions = document.createElement("td");
+      const actionsWrap = document.createElement("div");
+      actionsWrap.className = "actions-cell";
+
+      const openBtn = document.createElement("button");
+      openBtn.className = "btn btn-ghost btn-sm";
+      openBtn.textContent = "فتح موقع الملف";
+      openBtn.addEventListener("click", () => handleOpenFileLocation(tr._itemPath));
+
+      const removeBtn = document.createElement("button");
+      removeBtn.className = "btn btn-danger btn-sm";
+      removeBtn.textContent = "إزالة من المراقبة";
+      removeBtn.addEventListener("click", () => confirmRemoveWatched(tr._itemPath));
+
+      actionsWrap.append(openBtn, removeBtn);
+      tdActions.appendChild(actionsWrap);
+
+      tr.append(tdName, tdPath, tdSize, tdBackups, tdActions);
+      tr._refs = { textSpan, tdPath, sizeTag, backupsTag };
+      return tr;
+    }
+
+    function updateFileRow(tr, item) {
+      tr._itemPath = item.path;
+      const r = tr._refs;
+      setTextIfChanged(r.textSpan, item.name);
+      setTextIfChanged(r.tdPath, item.path);
+      if (r.tdPath.title !== item.path) r.tdPath.title = item.path;
+
+      const exists = !!item.exists && item.status !== "missing";
+      if (exists) {
+        r.sizeTag.className = "tag tag-ok";
+        setTextIfChanged(r.sizeTag, formatBytes(item.size_bytes || 0));
+      } else {
+        r.sizeTag.className = "tag tag-missing";
+        setTextIfChanged(r.sizeTag, "مفقود — بانتظار الاستعادة");
+      }
+      setTextIfChanged(r.backupsTag, (item.backup_count || 0) + " نسخة");
+    }
+
+    function createArchiveRow() {
+      const tr = document.createElement("tr");
+
+      const tdName = document.createElement("td");
+      const nameWrap = document.createElement("div");
+      nameWrap.className = "file-name-cell";
+      const iconSpan = document.createElement("span");
+      iconSpan.textContent = "🔐";
+      const titlesBox = document.createElement("div");
+      const origDiv = document.createElement("div");
+      const arcDiv = document.createElement("div");
+      arcDiv.className = "mono sub-archive-name";
+      titlesBox.append(origDiv, arcDiv);
+      nameWrap.append(iconSpan, titlesBox);
+      tdName.appendChild(nameWrap);
+
+      const tdTime = document.createElement("td");
+      tdTime.className = "mono";
+      tdTime.style.fontSize = "0.81rem";
+      tdTime.style.color = "var(--cyan)";
+
+      const tdSize = document.createElement("td");
+      const sizeTag = document.createElement("span");
+      sizeTag.className = "tag tag-ok";
+      tdSize.appendChild(sizeTag);
+
+      const tdActions = document.createElement("td");
+      const actionsWrap = document.createElement("div");
+      actionsWrap.className = "actions-cell";
+
+      const restoreBtn = document.createElement("button");
+      restoreBtn.addEventListener("click", () => {
+        if (tr._canRestore) {
+          confirmRestore(tr._archivePath, tr._targetPath, tr._origName);
+        }
+      });
+
+      const openBtn = document.createElement("button");
+      openBtn.className = "btn btn-ghost btn-sm";
+      openBtn.textContent = "فتح مجلد النسخ";
+      openBtn.addEventListener("click", () => handleOpenArchiveFolder());
+
+      const delBtn = document.createElement("button");
+      delBtn.className = "btn btn-danger btn-sm";
+      delBtn.textContent = "حذف النسخة";
+      delBtn.addEventListener("click", () => confirmDeleteBackup(tr._archivePath, tr._origName));
+
+      actionsWrap.append(restoreBtn, openBtn, delBtn);
+      tdActions.appendChild(actionsWrap);
+
+      tr.append(tdName, tdTime, tdSize, tdActions);
+      tr._refs = { origDiv, arcDiv, tdTime, sizeTag, restoreBtn };
+      return tr;
+    }
+
+    function updateArchiveRow(tr, item) {
+      tr._archivePath = item.archive_path;
+      tr._targetPath = item.target_path || "";
+      tr._origName = item.original_name;
+      tr._canRestore = !!item.can_restore;
+
+      const r = tr._refs;
+      setTextIfChanged(r.origDiv, item.original_name);
+      setTextIfChanged(r.arcDiv, item.archive_name);
+      setTextIfChanged(r.tdTime, item.captured_at || "-");
+      setTextIfChanged(r.sizeTag, formatBytes(item.size_bytes));
+
+      if (item.can_restore) {
+        r.restoreBtn.className = "btn btn-gold btn-sm";
+        r.restoreBtn.disabled = false;
+        r.restoreBtn.title = "";
+        setTextIfChanged(r.restoreBtn, "استعادة هذه النسخة");
+      } else {
+        r.restoreBtn.className = "btn btn-ghost btn-sm";
+        r.restoreBtn.disabled = true;
+        r.restoreBtn.title = "الملف لم يعد ضمن قائمة المراقبة الحالية";
+        setTextIfChanged(r.restoreBtn, "غير مرتبط");
       }
     }
 
@@ -1314,93 +2045,60 @@
       const dirsTbody = document.getElementById("watched-dirs-tbody");
       const tbody = document.getElementById("watched-tbody");
       const filesWrap = document.getElementById("watched-files-wrap");
-      const query = (document.getElementById("search-watched").value || "").trim().toLowerCase();
+      const input = document.getElementById("search-watched");
+      const query = (input.value || "").trim().toLowerCase();
 
-      const dirRows = (appState.watched_dirs || []).filter((item) => {
-        if (!query) return true;
-        return item.name.toLowerCase().includes(query) || item.path.toLowerCase().includes(query);
-      });
+      const allDirs = appState.watched_dirs || [];
+      const dirRows = query
+        ? allDirs.filter((item) => item.name.toLowerCase().includes(query) || item.path.toLowerCase().includes(query))
+        : allDirs;
 
-      if (dirRows.length === 0) {
-        dirsTbody.innerHTML = '<tr><td colspan="5" class="empty-state">لا توجد مجلدات قيد المراقبة حالياً. اضغط "اختيار مجلد من الجهاز" لإضافة مجلد كامل للحماية.</td></tr>';
-      } else {
-        dirsTbody.innerHTML = dirRows.map((item) => {
-          const statusTag = item.exists
-            ? '<span class="tag tag-ok">' + item.file_count + ' ملف</span>'
-            : '<span class="tag tag-missing">غير موجود</span>';
-          const encodedPath = encodeURIComponent(item.path);
+      patchTableRows(
+        dirsTbody,
+        dirRowCache,
+        dirRows,
+        (item) => item.path,
+        createDirRow,
+        updateDirRow,
+        5,
+        'لا توجد مجلدات قيد المراقبة حالياً. اضغط "اختيار مجلد من الجهاز" لإضافة مجلد كامل للحماية.'
+      );
 
-          return `
-            <tr>
-              <td>
-                <div class="file-name-cell">
-                  <span>📁</span>
-                  <span>${escapeHTML(item.name)}</span>
-                </div>
-              </td>
-              <td class="mono" style="font-size: 0.8rem; color: var(--text-muted); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHTML(item.path)}">${escapeHTML(item.path)}</td>
-              <td>${statusTag}</td>
-              <td><span class="tag tag-warn">${item.backup_count} نسخة</span></td>
-              <td>
-                <div class="actions-cell">
-                  <button class="btn btn-ghost btn-sm" onclick="handleOpenFolderPath(decodeURIComponent('${encodedPath}'))">فتح المجلد</button>
-                  <button class="btn btn-danger btn-sm" onclick="confirmRemoveWatchedDir(decodeURIComponent('${encodedPath}'))">إزالة من المراقبة</button>
-                </div>
-              </td>
-            </tr>
-          `;
-        }).join("");
-      }
+      const allFiles = appState.watched_files || [];
+      const fileRows = query
+        ? allFiles.filter((item) => item.name.toLowerCase().includes(query) || item.path.toLowerCase().includes(query))
+        : allFiles;
 
-      const rows = (appState.watched_files || []).filter((item) => {
-        if (!query) return true;
-        return item.name.toLowerCase().includes(query) || item.path.toLowerCase().includes(query);
-      });
-
-      if ((appState.watched_files || []).length === 0) {
+      if (allFiles.length === 0) {
         filesWrap.style.display = "none";
-        tbody.innerHTML = "";
-        return;
+        tbody.textContent = "";
+      } else {
+        filesWrap.style.display = "block";
+        patchTableRows(
+          tbody,
+          fileRowCache,
+          fileRows,
+          (item) => item.path,
+          createFileRow,
+          updateFileRow,
+          5,
+          "لا توجد ملفات فردية مطابقة لنتيجة البحث."
+        );
       }
 
-      filesWrap.style.display = "block";
-      if (rows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="empty-state">لا توجد ملفات فردية مطابقة لنتيجة البحث.</td></tr>';
-        return;
-      }
-
-      tbody.innerHTML = rows.map((item) => {
-        const statusTag = item.exists
-          ? '<span class="tag tag-ok">' + formatBytes(item.size_bytes) + '</span>'
-          : '<span class="tag tag-missing">غير موجود</span>';
-        const encodedPath = encodeURIComponent(item.path);
-
-        return `
-          <tr>
-            <td>
-              <div class="file-name-cell">
-                <span>📄</span>
-                <span>${escapeHTML(item.name)}</span>
-              </div>
-            </td>
-            <td class="mono" style="font-size: 0.8rem; color: var(--text-muted); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHTML(item.path)}">${escapeHTML(item.path)}</td>
-            <td>${statusTag}</td>
-            <td><span class="tag tag-warn">${item.backup_count} نسخة</span></td>
-            <td>
-              <div class="actions-cell">
-                <button class="btn btn-ghost btn-sm" onclick="handleOpenFileLocation(decodeURIComponent('${encodedPath}'))">فتح موقع الملف</button>
-                <button class="btn btn-danger btn-sm" onclick="confirmRemoveWatched(decodeURIComponent('${encodedPath}'))">إزالة من المراقبة</button>
-              </div>
-            </td>
-          </tr>
-        `;
-      }).join("");
+      const total = allDirs.length + allFiles.length;
+      const shown = dirRows.length + fileRows.length;
+      const meta = document.getElementById("watched-filter-meta");
+      setTextIfChanged(meta, query ? `عرض ${shown} من ${total}` : `${total} عنصر`);
     }
 
     function renderArchiveTable() {
       const tbody = document.getElementById("archive-tbody");
       const query = (document.getElementById("search-archive").value || "").trim().toLowerCase();
-      const rows = (appState.backups || []).filter((item) => {
+      const allBackups = appState.backups || [];
+
+      const rows = allBackups.filter((item) => {
+        if (archiveFilterMode === "restorable" && !item.can_restore) return false;
         if (!query) return true;
         return (
           item.original_name.toLowerCase().includes(query) ||
@@ -1408,59 +2106,147 @@
         );
       });
 
-      if (rows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="empty-state">لا توجد نسخ مشفرة مطابقة في الأرشيف بعد.</td></tr>';
-        return;
+      patchTableRows(
+        tbody,
+        archiveRowCache,
+        rows,
+        (item) => item.archive_path,
+        createArchiveRow,
+        updateArchiveRow,
+        4,
+        "لا توجد نسخ مشفرة مطابقة في الأرشيف."
+      );
+
+      const meta = document.getElementById("archive-filter-meta");
+      setTextIfChanged(meta, (query || archiveFilterMode !== "all") ? `عرض ${rows.length} من ${allBackups.length}` : `${allBackups.length} نسخة`);
+    }
+
+    function renderActivityFeed() {
+      const listEl = document.getElementById("activity-feed");
+      const entries = (appState.activities && appState.activities.length > 0)
+        ? appState.activities.slice(0, 5)
+        : [{
+            id: "idle-ready",
+            kind: appState.paused ? "system" : "encrypt",
+            title: appState.paused ? "المراقبة متوقفة مؤقتاً" : "الرادار جاهز لمراقبة التعديلات",
+            detail: `${(appState.watched_dirs || []).length} مجلد • ${(appState.watched_files || []).length} ملف`,
+            timestamp: "--:--:--"
+          }];
+
+      const activeIds = new Set();
+      const orderedNodes = new Array(entries.length);
+
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        activeIds.add(entry.id);
+
+        let node = activityNodeCache.get(entry.id);
+        if (!node) {
+          node = document.createElement("div");
+          const mainDiv = document.createElement("div");
+          mainDiv.className = "activity-main";
+          const iconSpan = document.createElement("span");
+          iconSpan.className = "activity-icon";
+          const titleSpan = document.createElement("span");
+          titleSpan.className = "activity-title";
+          const detailSpan = document.createElement("span");
+          detailSpan.className = "activity-detail";
+          const timeSpan = document.createElement("span");
+          timeSpan.className = "activity-time";
+
+          mainDiv.append(iconSpan, titleSpan, detailSpan);
+          node.append(mainDiv, timeSpan);
+          node.dataset.actId = entry.id;
+          node._refs = { iconSpan, titleSpan, detailSpan, timeSpan };
+          activityNodeCache.set(entry.id, node);
+        }
+
+        const kind = entry.kind || "system";
+        node.className = "activity-item kind-" + kind;
+        const iconMap = { backup: "🔐", encrypt: "🛡️", restore: "♻️", system: "⚡" };
+        setTextIfChanged(node._refs.iconSpan, iconMap[kind] || "⚡");
+        setTextIfChanged(node._refs.titleSpan, entry.title);
+        setTextIfChanged(node._refs.detailSpan, entry.detail || "");
+        setTextIfChanged(node._refs.timeSpan, entry.timestamp || "");
+        orderedNodes[i] = node;
       }
 
-      tbody.innerHTML = rows.map((item) => {
-        const encArchive = encodeURIComponent(item.archive_path);
-        const encTarget = encodeURIComponent(item.target_path || "");
-        const encName = encodeURIComponent(item.original_name);
-        const restoreBtn = item.can_restore
-          ? `<button class="btn btn-gold btn-sm" onclick="confirmRestore(decodeURIComponent('${encArchive}'), decodeURIComponent('${encTarget}'), decodeURIComponent('${encName}'))">استعادة هذه النسخة</button>`
-          : `<button class="btn btn-ghost btn-sm" disabled title="الملف لم يعد ضمن قائمة المراقبة الحالية">غير مرتبط</button>`;
+      for (const [id, node] of activityNodeCache.entries()) {
+        if (!activeIds.has(id)) {
+          if (node.parentNode === listEl) node.remove();
+          activityNodeCache.delete(id);
+        }
+      }
 
-        return `
-          <tr>
-            <td>
-              <div class="file-name-cell">
-                <span>🔐</span>
-                <div>
-                  <div>${escapeHTML(item.original_name)}</div>
-                  <div class="mono" style="font-size: 0.74rem; color: var(--text-dim);">${escapeHTML(item.archive_name)}</div>
-                </div>
-              </div>
-            </td>
-            <td class="mono" style="font-size: 0.82rem; color: var(--cyan);">${escapeHTML(item.captured_at || "-")}</td>
-            <td><span class="tag tag-ok">${formatBytes(item.size_bytes)}</span></td>
-            <td>
-              <div class="actions-cell">
-                ${restoreBtn}
-                <button class="btn btn-ghost btn-sm" onclick="handleOpenArchiveFolder()">فتح مجلد النسخ</button>
-                <button class="btn btn-danger btn-sm" onclick="confirmDeleteBackup(decodeURIComponent('${encArchive}'), decodeURIComponent('${encName}'))">حذف النسخة</button>
-              </div>
-            </td>
-          </tr>
-        `;
-      }).join("");
+      for (let i = 0; i < orderedNodes.length; i++) {
+        const desired = orderedNodes[i];
+        const currentAtPos = listEl.children[i];
+        if (currentAtPos !== desired) {
+          listEl.insertBefore(desired, currentAtPos || null);
+        }
+      }
+    }
+
+    function onWatchedFilterInput() {
+      const val = document.getElementById("search-watched").value;
+      document.getElementById("clear-watched").classList.toggle("visible", val.length > 0);
+      renderWatchedTable();
+    }
+
+    function clearWatchedFilter() {
+      document.getElementById("search-watched").value = "";
+      onWatchedFilterInput();
+    }
+
+    function onArchiveFilterInput() {
+      const val = document.getElementById("search-archive").value;
+      document.getElementById("clear-archive").classList.toggle("visible", val.length > 0);
+      renderArchiveTable();
+    }
+
+    function clearArchiveFilter() {
+      document.getElementById("search-archive").value = "";
+      onArchiveFilterInput();
+    }
+
+    function setArchiveFilterMode(mode) {
+      archiveFilterMode = mode;
+      document.getElementById("pill-all").classList.toggle("active", mode === "all");
+      document.getElementById("pill-restorable").classList.toggle("active", mode === "restorable");
+      renderArchiveTable();
     }
 
     function applyState(state) {
+      const prevBackupsLen = (appState.backups || []).length;
       appState = state || appState;
       const dirCount = (appState.watched_dirs || []).length;
       const fileCount = (appState.watched_files || []).length;
-      document.getElementById("badge-watched").textContent = dirCount + fileCount;
-      document.getElementById("badge-archive").textContent = (appState.backups || []).length;
-      document.getElementById("stat-dirs").textContent = dirCount;
-      document.getElementById("stat-watched").textContent = fileCount;
-      document.getElementById("stat-archive").textContent = (appState.backups || []).length;
-      document.getElementById("stat-max-backups").textContent = appState.max_backups_per_file;
-      document.getElementById("display-backup-dir").textContent = appState.backup_dir || "-";
-      document.getElementById("toggle-autostart").checked = !!appState.auto_start;
+      const backupCount = (appState.backups || []).length;
+
+      if (backupCount > prevBackupsLen && prevBackupsLen > 0) {
+        triggerLocalCapturePulse();
+      } else if (appState.capturing && !capturePulseTimer && !document.hidden) {
+        triggerLocalCapturePulse();
+      }
+
+      setTextIfChanged(document.getElementById("badge-watched"), dirCount + fileCount);
+      setTextIfChanged(document.getElementById("badge-archive"), backupCount);
+
+      animateCounter(document.getElementById("stat-dirs"), dirCount);
+      animateCounter(document.getElementById("stat-watched"), fileCount);
+      animateCounter(document.getElementById("stat-archive"), backupCount);
+      animateCounter(document.getElementById("stat-max-backups"), appState.max_backups_per_file || 10);
+
+      setTextIfChanged(document.getElementById("display-backup-dir"), appState.backup_dir || "-");
+      const autoToggle = document.getElementById("toggle-autostart");
+      if (autoToggle.checked !== !!appState.auto_start) {
+        autoToggle.checked = !!appState.auto_start;
+      }
+
       syncMaxBackupsInputs(appState.max_backups_per_file || 10);
       syncDebounceInputs(appState.debounce_ms || 300);
       updateStatusUI();
+      renderActivityFeed();
       renderWatchedTable();
       renderArchiveTable();
     }
@@ -1474,10 +2260,38 @@
       }
     }
 
+    function onFileGuardEvent(payload) {
+      if (!payload || document.hidden) return;
+      if (typeof payload.seq === "number") {
+        if (payload.seq <= lastPushSeq) return;
+        lastPushSeq = payload.seq;
+      }
+
+      const ev = payload.event && typeof payload.event === "object" ? payload.event : null;
+      if (payload.state && typeof payload.state === "object") {
+        applyState(payload.state);
+      } else if (ev) {
+        const existing = Array.isArray(appState.activities) ? appState.activities : [];
+        const deduped = existing.filter((item) => item && item.id !== ev.id);
+        appState.activities = [ev, ...deduped].slice(0, 5);
+        renderActivityFeed();
+      }
+
+      if (ev && (ev.kind === "backup" || ev.kind === "encrypt")) {
+        triggerLocalCapturePulse();
+      }
+
+      if (payload.notify && ev && ev.title) {
+        const msg = ev.detail ? `${ev.title}: ${ev.detail}` : ev.title;
+        showToast(msg, "success");
+      }
+    }
+
     async function handlePickAndAddFolder() {
       try {
         const res = await window.fgPickAndAddFolder();
         if (!res || res.canceled) return;
+        triggerLocalCapturePulse();
         applyState(res.state);
         showToast("تمت إضافة المجلد للمراقبة وتشفير نسخ الظل وحفظ الإعدادات");
       } catch (err) {
@@ -1515,6 +2329,7 @@
       try {
         const res = await window.fgPickAndAddFile();
         if (!res || res.canceled) return;
+        triggerLocalCapturePulse();
         applyState(res.state);
         showToast("تمت إضافة الملف وتشفير نسخة الظل وحفظ الإعدادات");
       } catch (err) {
@@ -1672,6 +2487,7 @@
     }
 
     window.refreshDashboard = refreshDashboard;
+    window.onFileGuardEvent = onFileGuardEvent;
     window.openCloseChoiceModal = openCloseChoiceModal;
     window.addEventListener("DOMContentLoaded", refreshDashboard);
   </script>

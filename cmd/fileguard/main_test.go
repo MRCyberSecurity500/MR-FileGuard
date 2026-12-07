@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -252,13 +254,26 @@ func TestFullFolderAndFileDeletionRestoreAndRewatch(t *testing.T) {
 		t.Fatalf("expected v1 backups for both targets, got folder=%q single=%q", folderV1Archive, singleV1Archive)
 	}
 
+	// Allow any active post-archive shadow read / Windows Defender scan to release handles cleanly before deleting.
+	time.Sleep(120 * time.Millisecond)
+
 	// 3. Delete BOTH the entire watched folder and the single file's parent directory completely!
-	if err := os.RemoveAll(watchedFolder); err != nil {
-		t.Fatal(err)
+	removeDirRetry := func(dir string) {
+		t.Helper()
+		rmDeadline := time.Now().Add(2 * time.Second)
+		for {
+			err := os.RemoveAll(dir)
+			if err == nil {
+				return
+			}
+			if time.Now().After(rmDeadline) {
+				t.Fatal(err)
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
 	}
-	if err := os.RemoveAll(singleParent); err != nil {
-		t.Fatal(err)
-	}
+	removeDirRetry(watchedFolder)
+	removeDirRetry(singleParent)
 	// Let deletion events settle.
 	time.Sleep(220 * time.Millisecond)
 
@@ -327,5 +342,336 @@ func TestFullFolderAndFileDeletionRestoreAndRewatch(t *testing.T) {
 	}
 	if reWatchedCount < beforeCount+2 {
 		t.Fatalf("expected watcher to resume monitoring both restored files and create 2 new backups (had %d, got %d)", beforeCount, reWatchedCount)
+	}
+}
+
+type capturedUIEvent struct {
+	entry  ActivityEntry
+	notify bool
+}
+
+func TestAppControllerEventPushAndCleanShutdownNoLeak(t *testing.T) {
+	tmp := t.TempDir()
+	backupDir := filepath.Join(tmp, "backups")
+	watchedDir := filepath.Join(tmp, "folder")
+	if err := os.MkdirAll(watchedDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	fileA := filepath.Join(tmp, "a.txt")
+	if err := os.WriteFile(fileA, []byte("alpha-v1"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	fileB := filepath.Join(watchedDir, "b.txt")
+	if err := os.WriteFile(fileB, []byte("beta-v1"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfgPath := filepath.Join(tmp, "config.json")
+	cfg := &config.Config{
+		BackupDir:         backupDir,
+		MaxBackupsPerFile: 5,
+		DebounceMs:        60,
+		WatchedFiles:      []string{},
+		WatchedDirs:       []string{},
+	}
+	if err := cfg.Save(cfgPath); err != nil {
+		t.Fatal(err)
+	}
+
+	// Warm up one controller cycle so baseline excludes one-time initialization goroutines.
+	warmApp, err := newAppController(cfgPath, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := warmApp.startMonitoring(); err != nil {
+		warmApp.Shutdown()
+		t.Fatal(err)
+	}
+	warmApp.Shutdown()
+	time.Sleep(50 * time.Millisecond)
+	runtime.GC()
+	baseline := runtime.NumGoroutine()
+
+	app, err := newAppController(cfgPath, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	events := make(chan capturedUIEvent, 16)
+	var mu sync.Mutex
+	var recorded []capturedUIEvent
+	app.setOnChange(func(ev ActivityEntry, notify bool) {
+		item := capturedUIEvent{entry: ev, notify: notify}
+		mu.Lock()
+		recorded = append(recorded, item)
+		mu.Unlock()
+		select {
+		case events <- item:
+		default:
+		}
+	})
+
+	if err := app.startMonitoring(); err != nil {
+		app.Shutdown()
+		t.Fatal(err)
+	}
+
+	// 1. Add watched file & folder -> should push immediate "encrypt" events.
+	if _, err := app.AddWatchedFile(fileA); err != nil {
+		app.Shutdown()
+		t.Fatal(err)
+	}
+	if _, err := app.AddWatchedDir(watchedDir); err != nil {
+		app.Shutdown()
+		t.Fatal(err)
+	}
+
+	// Allow watcher to initialize shadows for fileA & fileB.
+	time.Sleep(150 * time.Millisecond)
+
+	// 2. Modify watched file -> should push immediate "backup" event with notify=true.
+	if err := os.WriteFile(fileA, []byte("alpha-v2"), 0644); err != nil {
+		app.Shutdown()
+		t.Fatal(err)
+	}
+
+	waitEventKind := func(kind string, timeout time.Duration) capturedUIEvent {
+		t.Helper()
+		deadline := time.Now().Add(timeout)
+		for time.Now().Before(deadline) {
+			mu.Lock()
+			for _, item := range recorded {
+				if item.entry.Kind == kind {
+					mu.Unlock()
+					return item
+				}
+			}
+			mu.Unlock()
+			select {
+			case <-events:
+			case <-time.After(25 * time.Millisecond):
+			}
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		t.Fatalf("timed out waiting for pushed UI event kind=%q; got=%+v", kind, recorded)
+		return capturedUIEvent{}
+	}
+
+	encryptEv := waitEventKind("encrypt", 1*time.Second)
+	if encryptEv.notify {
+		t.Fatalf("expected UI-initiated encrypt event notify=false, got true")
+	}
+
+	backupEv := waitEventKind("backup", 3*time.Second)
+	if !backupEv.notify {
+		t.Fatalf("expected watcher backup push event notify=true, got false")
+	}
+
+	// 3. Toggle pause/resume cycles and verify Restore pushes "restore" event.
+	for i := 0; i < 3; i++ {
+		paused, err := app.TogglePause()
+		if err != nil || !paused {
+			app.Shutdown()
+			t.Fatalf("pause cycle %d failed: paused=%v err=%v", i, paused, err)
+		}
+		paused, err = app.TogglePause()
+		if err != nil || paused {
+			app.Shutdown()
+			t.Fatalf("resume cycle %d failed: paused=%v err=%v", i, paused, err)
+		}
+	}
+
+	st, err := app.GetDashboardState()
+	if err != nil || len(st.Backups) == 0 {
+		app.Shutdown()
+		t.Fatalf("expected backup before restore test, got len=%d err=%v", len(st.Backups), err)
+	}
+	if _, err := app.RestoreBackup(st.Backups[0].ArchivePath, fileA); err != nil {
+		app.Shutdown()
+		t.Fatal(err)
+	}
+	_ = waitEventKind("restore", 1*time.Second)
+
+	// Simulate Minimize to Tray memory reclaim + clean shutdown.
+	debug.FreeOSMemory()
+	app.Shutdown()
+
+	deadline := time.Now().Add(1 * time.Second)
+	var after int
+	for time.Now().Before(deadline) {
+		runtime.GC()
+		after = runtime.NumGoroutine()
+		if after <= baseline {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if after > baseline {
+		t.Fatalf("goroutine leak detected after appController restart/shutdown: baseline=%d after=%d", baseline, after)
+	}
+}
+
+func TestResolveConfigPathAnchorsDefaultToExeDir(t *testing.T) {
+	tmp := t.TempDir()
+	exeDir := filepath.Join(tmp, "ProgramFiles", "MR FileGuard")
+	cwd := filepath.Join(tmp, "Windows", "System32")
+	if err := os.MkdirAll(exeDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(cwd, 0755); err != nil {
+		t.Fatal(err)
+	}
+	// Even if CWD happens to contain a decoy config.json, default config.json must stay in exeDir.
+	if err := os.WriteFile(filepath.Join(cwd, "config.json"), []byte(`{}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := resolveConfigPathWithDirs("config.json", exeDir, cwd)
+	want := filepath.Join(exeDir, "config.json")
+	if filepath.Clean(got) != filepath.Clean(want) {
+		t.Fatalf("expected config path anchored to exeDir %q, got %q", want, got)
+	}
+}
+
+func TestResilientStartupAfterWatchedFolderAndFileDeletion(t *testing.T) {
+	tmp := t.TempDir()
+	backupDir := filepath.Join(tmp, "backups")
+	watchedDir := filepath.Join(tmp, "watched_folder")
+	nestedDir := filepath.Join(watchedDir, "nested")
+	singleParent := filepath.Join(tmp, "single_parent")
+	if err := os.MkdirAll(nestedDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(singleParent, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	dirFile := filepath.Join(nestedDir, "doc.txt")
+	singleFile := filepath.Join(singleParent, "cfg.ini")
+	if err := os.WriteFile(dirFile, []byte("dir-v1"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(singleFile, []byte("ini-v1"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfgPath := filepath.Join(tmp, "config.json")
+	cfg := &config.Config{
+		BackupDir:         backupDir,
+		MaxBackupsPerFile: 5,
+		DebounceMs:        60,
+		WatchedFiles:      []string{singleFile},
+		WatchedDirs:       []string{watchedDir},
+	}
+	if err := cfg.Save(cfgPath); err != nil {
+		t.Fatal(err)
+	}
+
+	app1, err := newAppController(cfgPath, cfg)
+	if err != nil {
+		t.Fatalf("initial newAppController failed: %v", err)
+	}
+	if err := app1.startMonitoring(); err != nil {
+		app1.Shutdown()
+		t.Fatalf("initial startMonitoring failed: %v", err)
+	}
+
+	time.Sleep(120 * time.Millisecond)
+	if err := os.WriteFile(dirFile, []byte("dir-v2"), 0644); err != nil {
+		app1.Shutdown()
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(singleFile, []byte("ini-v2"), 0644); err != nil {
+		app1.Shutdown()
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	var dirArchive, fileArchive string
+	for time.Now().Before(deadline) {
+		st, stErr := app1.GetDashboardState()
+		if stErr == nil {
+			for _, b := range st.Backups {
+				if filepath.Clean(b.TargetPath) == filepath.Clean(dirFile) {
+					dirArchive = b.ArchivePath
+				}
+				if filepath.Clean(b.TargetPath) == filepath.Clean(singleFile) {
+					fileArchive = b.ArchivePath
+				}
+			}
+			if dirArchive != "" && fileArchive != "" {
+				break
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	app1.Shutdown()
+	if dirArchive == "" || fileArchive == "" {
+		t.Fatalf("expected backups before reboot simulation, got dirArchive=%q fileArchive=%q", dirArchive, fileArchive)
+	}
+
+	// Simulate user deleting the watched folder & watched file completely before reboot/restart.
+	if err := os.RemoveAll(watchedDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(singleParent); err != nil {
+		t.Fatal(err)
+	}
+
+	// Fresh startup from config.json must succeed without fatal errors.
+	loadedPath, loadedCfg, err := loadOrCreateConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("expected resilient loadOrCreateConfig after deletion, got error: %v", err)
+	}
+	app2, err := newAppController(loadedPath, loadedCfg)
+	if err != nil {
+		t.Fatalf("expected resilient newAppController after deletion, got error: %v", err)
+	}
+	defer app2.Shutdown()
+
+	if err := app2.startMonitoring(); err != nil {
+		t.Fatalf("expected resilient startMonitoring after deletion, got error: %v", err)
+	}
+
+	st2, err := app2.GetDashboardState()
+	if err != nil {
+		t.Fatalf("GetDashboardState failed after resilient startup: %v", err)
+	}
+	if len(st2.WatchedDirs) != 1 || st2.WatchedDirs[0].Exists || st2.WatchedDirs[0].Status != "missing" || st2.WatchedDirs[0].FileCount != 0 || st2.WatchedDirs[0].BackupCount < 1 {
+		t.Fatalf("unexpected missing WatchedDirs state: %+v", st2.WatchedDirs)
+	}
+	if len(st2.WatchedFiles) != 1 || st2.WatchedFiles[0].Exists || st2.WatchedFiles[0].Status != "missing" || st2.WatchedFiles[0].SizeBytes != 0 || st2.WatchedFiles[0].BackupCount < 1 {
+		t.Fatalf("unexpected missing WatchedFiles state: %+v", st2.WatchedFiles)
+	}
+	if len(st2.MissingPaths) != 2 {
+		t.Fatalf("expected 2 missing_paths reported in DashboardState, got %+v", st2.MissingPaths)
+	}
+
+	foundDirRestorable := false
+	foundFileRestorable := false
+	for _, b := range st2.Backups {
+		if b.ArchivePath == dirArchive && b.CanRestore {
+			foundDirRestorable = true
+		}
+		if b.ArchivePath == fileArchive && b.CanRestore {
+			foundFileRestorable = true
+		}
+	}
+	if !foundDirRestorable || !foundFileRestorable {
+		t.Fatalf("expected both backups of deleted paths to remain restorable after restart, got %+v", st2.Backups)
+	}
+
+	// Restoring deleted folder file after resilient startup recreates folders and re-attaches watcher.
+	stRestored, err := app2.RestoreBackup(dirArchive, dirFile)
+	if err != nil {
+		t.Fatalf("RestoreBackup(dirFile) after resilient startup failed: %v", err)
+	}
+	gotContent, err := os.ReadFile(dirFile)
+	if err != nil || string(gotContent) != "dir-v1" {
+		t.Fatalf("expected restored dirFile %q, got %q (err=%v)", "dir-v1", string(gotContent), err)
+	}
+	if len(stRestored.WatchedDirs) != 1 || !stRestored.WatchedDirs[0].Exists || stRestored.WatchedDirs[0].Status != "active" {
+		t.Fatalf("expected restored folder status active in UI state, got %+v", stRestored.WatchedDirs)
 	}
 }

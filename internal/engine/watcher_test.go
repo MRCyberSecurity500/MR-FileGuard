@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -407,5 +408,95 @@ func TestWatcherMonitorsWatchedDirsRecursively(t *testing.T) {
 	rec2 := waitForBackup(t, backups, errs)
 	if got := readDecryptedArchive(t, sm, rec2.archivePath); got != "dyn-v1" {
 		t.Fatalf("expected %q, got %q", "dyn-v1", got)
+	}
+}
+
+func TestWatcherStartCloseNoGoroutineLeak(t *testing.T) {
+	tmp := t.TempDir()
+	watchDir := filepath.Join(tmp, "watched")
+	backupDir := filepath.Join(tmp, "backups")
+	if err := os.MkdirAll(watchDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(watchDir, "leak_check.txt")
+	if err := os.WriteFile(target, []byte("seed-0"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	runCycle := func(iter int) {
+		cfg := &config.Config{
+			BackupDir:         backupDir,
+			MaxBackupsPerFile: 5,
+			DebounceMs:        40,
+			WatchedFiles:      []string{target},
+			WatchedDirs:       []string{watchDir},
+		}
+		if err := cfg.Validate(); err != nil {
+			t.Fatal(err)
+		}
+
+		sm, err := NewShadowManager(cfg.BackupDir, cfg.MaxBackupsPerFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		backedUp := make(chan struct{}, 2)
+		w, err := NewWatcher(cfg, sm, WithOnBackup(func(string, string) {
+			select {
+			case backedUp <- struct{}{}:
+			default:
+			}
+		}))
+		if err != nil {
+			sm.Close()
+			t.Fatal(err)
+		}
+
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() {
+			done <- w.Start(ctx)
+		}()
+
+		// Wait briefly for initial shadow seed, then schedule a real write event.
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) && !sm.HasShadow(target) {
+			time.Sleep(10 * time.Millisecond)
+		}
+
+		_ = os.WriteFile(target, []byte("cycle-"+string(rune('A'+iter))), 0644)
+		select {
+		case <-backedUp:
+		case <-time.After(1500 * time.Millisecond):
+		}
+
+		cancel()
+		_ = w.Close()
+		<-done
+		sm.Close()
+	}
+
+	// Warm up one full cycle before measuring baseline goroutines so one-time runtime/fsnotify init is excluded.
+	runCycle(0)
+	time.Sleep(50 * time.Millisecond)
+	runtime.GC()
+	baseline := runtime.NumGoroutine()
+
+	for i := 1; i <= 5; i++ {
+		runCycle(i)
+	}
+
+	deadline := time.Now().Add(1 * time.Second)
+	var after int
+	for time.Now().Before(deadline) {
+		runtime.GC()
+		after = runtime.NumGoroutine()
+		if after <= baseline {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if after > baseline {
+		t.Fatalf("goroutine leak detected after Watcher stop/restart cycles: baseline=%d after=%d", baseline, after)
 	}
 }
